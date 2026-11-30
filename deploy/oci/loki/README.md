@@ -12,12 +12,12 @@ Grafana Cloud(Explore) ──PDC SSH 터널(바깥으로 나가는 연결)──
   compactor가 지운다(주기 10분, 삭제 지연 2시간).
 - 출처 구분: Alloy가 줄 내용으로 `service` label을 붙인다.
   - JSON `service`: `laimory` → `api`, `laimory-ai` → `ai`
-  - nginx 접근·오류 형식(ModSecurity 포함) → `nginx`
+  - nginx 접근·오류 형식(ModSecurity 포함), ModSecurity 감사 로그 JSON(`{"transaction":…}`) → `nginx`
   - 그 밖(JVM 배너 등) → `other`
-  - `level`: api·ai는 소문자 로그 레벨, nginx 오류는 nginx 레벨, nginx 접근 로그는 `access`
+  - `level`: api·ai는 소문자 로그 레벨(ai 경고는 Python 표기 `warning`), nginx 오류는 nginx 레벨, nginx 접근 로그는 `access`, 감사 로그는 `audit`
   - 색(blue/green)은 label이 아니다. api·ai 줄의 `version` 필드로 찾는다.
   - IP·userId·path는 label로 만들지 않는다. 줄 본문 필터(`|=`, `| json`)로 찾는다.
-- 버리는 줄: nginx 정지 색 resolve 잡음(`could not be resolved`), Alloy·Loki·PDC agent 자신의 logfmt 로그
+- 버리는 줄: nginx 정지 색 resolve 잡음(`could not be resolved`), nginx 자신의 healthcheck(`127.0.0.1` → `/health`, 30초마다)가 남기는 감사 로그, Alloy·Loki·PDC agent 자신의 logfmt 로그
 - 과금: 0. Loki는 host 안에 있고, PDC는 Grafana Cloud 무료 등급에서 쓸 수 있다.
 - 하루 양: 2026-11-30 실측 원문 약 8MB(잡음 제외). 89일이면 약 0.7GB이고, 압축 후에는 그보다 작다.
 

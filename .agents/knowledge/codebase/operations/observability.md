@@ -467,8 +467,8 @@ Alloy가 docker json-file 로그를 보내고, Grafana Cloud가 `pdc-agent`(바�
 
 - 보관 89일(`retention_period`, compactor 삭제). 처리방침 "접속 IP 주소 및 서비스 이용 기록 — 3개월" 안쪽이다.
 - label은 `host`·`service`(`api`·`ai`·`nginx`·`other`)·`level`·`stream`뿐이다. 출처는 줄 내용으로 가른다
-  (JSON `service` 필드, nginx 형식). 색·IP·userId·path는 label이 아니라 본문 검색 대상이다.
-- 수집하지 않는 줄: nginx 정지 색 resolve 잡음, Alloy·Loki·PDC agent의 logfmt 로그.
+  (JSON `service` 필드, nginx 형식, ModSecurity 감사 JSON → `nginx`/`audit`). 색·IP·userId·path는 label이 아니라 본문 검색 대상이다.
+- 수집하지 않는 줄: nginx 정지 색 resolve 잡음, nginx healthcheck(`127.0.0.1` `/health`)의 감사 로그, Alloy·Loki·PDC agent의 logfmt 로그.
 - 전송은 counter와 별도의 `loki.source.file`이 처음부터 읽고 positions를 `alloy-data` volume에 남긴다. counter는
   끝에서부터 읽는다(과거 ERROR를 다시 세지 않게).
 - querier는 최근 3시간만 ingester에 묻는다. 막 들어온 과거 시각의 줄(첫 수집 backfill)은 flush 뒤에 보인다.
