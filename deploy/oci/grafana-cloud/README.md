@@ -30,7 +30,7 @@ Free 계정만 쓴다. 공식 문서는 Free 가입에 카드가 필요 없다�
 | 결제 수단 | — | 없음 | 카드·결제 수단을 등록하지 않는다. Pro 업그레이드·체험 전환을 누르지 않는다 |
 | 지표 active series | 10,000 | 약 430 (HTTP histogram이 대부분) | `config.alloy`의 keep 규칙이 경보 식에 쓰는 지표 이름만 내보낸다 |
 | Synthetic API test | 월 100,000회 | 월 43,200회 | check 1개 × 서울 probe 1곳 × 1분. check·probe를 늘리거나 주기를 줄이지 않는다 |
-| 로그·trace·profile | 각각 | 0 | 로그는 Cloud로 보내지 않는다 — Alloy가 호스트에서 api ERROR 줄 수만 세어 counter로 보낸다. trace 없음. 다른 Cloud 기능을 켜지 않는다 |
+| 로그·trace·profile | 각각 | 0 | 로그는 Cloud로 보내지 않는다 — host의 Loki에 두고 Cloud는 PDC로 조회만 한다([../loki/README.md](../loki/README.md)). ERROR 경보는 Alloy가 줄 수를 세어 counter로 보낸다. trace 없음. 다른 Cloud 기능을 켜지 않는다 |
 
 경보를 추가하면서 새 지표를 쓰면 keep 정규식에도 넣는다. 넣지 않은 지표는 Cloud에 없어서 그 규칙은
 NoData가 된다.
@@ -82,10 +82,10 @@ NoData가 된다.
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - /:/host/root:ro,rslave
-    # 전송 버퍼(WAL). 재시작 때 비워져도 된다. 이미지의 /var/lib/alloy는 0770 alloy 소유라
-    # cap_drop: ALL인 root가 들어갈 수 없어 밖에 tmpfs를 둔다.
-    tmpfs:
-      - /alloy-data:size=64m
+      - alloy-data:/alloy-data
+    # 지표 전송 버퍼(WAL)와 로그 positions(파일을 어디까지 읽었는지). positions를 잊으면 로그를 놓치거나 중복하므로
+    # named volume에 둔다(../loki/README.md). 이미지의 /var/lib/alloy는 0770 alloy 소유라 cap_drop: ALL인 root가
+    # 들어갈 수 없어 밖에 둔다 — 새 named volume은 root 소유라 쓸 수 있다.
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
