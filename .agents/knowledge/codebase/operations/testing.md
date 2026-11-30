@@ -63,10 +63,6 @@ Gradle test task, local infrastructure, CI와 image build가 실제로 검증하
 - `dev`, `main` 대상 PR CI는 alert rule shell 배포·monitoring workflow 계약을 먼저 검사한 뒤
   Compose의 MySQL·Redis healthcheck를 기다리고
   `./gradlew build integrationTest jacocoAllTestReport`를 실행한다.
-- 앱 배포 계약은 `.github/scripts/test-deploy-contract.sh`가 production YAML의 Resolve·SSM runner·remote
-  본문을 그대로 실행해 검증한다. fake docker로 preflight·교체·정리의 fail-closed를, fake SSM으로 runner의 결과
-  전달을 검사하고, prod(`main` trigger·prod 선택지·`PROD_*` secret)가 AWS 배포로 되돌아오면 실패한다.
-  실제 AWS 권한은 이 fixture로 검증되지 않는다.
 - OCI prod 배포 계약은 `.github/scripts/test-oci-deploy-contract.sh`가 검증한다. `deploy-oci.yml`의 trigger·권한·Environment·
   고정 action·수동 deploy의 `main` 이력 확인과, host 배포 스크립트 원본을 상태를 기억하는 fake docker로 실행한 전환·복귀·
   시간 차단·실패 시 옛 색 유지(전환 확인 실패 때 nginx 재반영 포함)·systemd 분리 실행의 동시 배포 거절과 결과 전달·
