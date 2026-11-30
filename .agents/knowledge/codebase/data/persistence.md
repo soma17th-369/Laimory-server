@@ -16,7 +16,7 @@ entity, repository, table/index/FK, Redis key/value/TTL, photo object 또는 cle
 - `src/main/java/com/laimory/server/**/entity/*.java`, repositories
 - `BaseEntity`, `JpaAuditingConfig`, `RedisGateway`
 - timeline task/photo cleanup services and stores
-- `docker-compose.yml`, `.github/workflows/deploy.yml`
+- `docker-compose.yml`, `.github/workflows/deploy-oci.yml`
 
 ## Current Implementation
 
@@ -116,9 +116,9 @@ baseline은 V1 SQL이나 seed를 재실행하지 않는다. 이미 적용한 SQL
 일반 변경은 앱 시작 시 이력을 확인하고 미적용 SQL을 실행한다. 여러 서버는 같은 DB/history와 native
 MySQL 잠금으로 중복 실행을 방지한다. CLI는 최초 편입/빈 운영 DB bootstrap/승인된 maintenance에 사용한다.
 실제 편입·후속 변경 절차는 [Flyway runbook](../../../../docs/database/flyway-adoption.md)이 소유한다.
-dev는 `dev` 브랜치 push가 자동 배포를 트리거하므로(`.github/workflows/deploy.yml` — 구 컨테이너
-중단 후 새 컨테이너 기동), 최초 편입과 maintenance는 **머지 전에** `DEPLOY_PAUSED`와 진행 중인 배포
-없음을 확인한다. 이후 호환 가능한 일반 migration은 기존 자동 배포에서 실행한다.
+prod는 `main` push가 자동 배포를 트리거하므로(`.github/workflows/deploy-oci.yml` — 새 색 기동 시 migration),
+최초 편입과 maintenance는 **머지 전에** `DEPLOY_PAUSED`와 진행 중인 배포 없음을 확인한다. 이후 호환 가능한 일반
+migration은 기존 자동 배포에서 실행한다. dev·test 환경은 AWS 계정 삭제(2026-11-29)로 없다.
 구조/권한 불일치나 SQL 실패는 기동 실패로 이어진다. 첫 host가 실패하면 다음 host는 교체하지 않는다.
 테이블 rename은 DB를 공유하는 구 앱을 깨뜨리므로 단계적으로 전환하거나 해당 DB를 사용하는 구 앱을
 모두 중단하는 maintenance가 필요하다. `RENAME TABLE`은 자식 FK의 참조 테이블만 자동 승계하고

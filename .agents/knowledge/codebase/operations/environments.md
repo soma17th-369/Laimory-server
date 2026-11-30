@@ -13,7 +13,7 @@ automation을 바꿀 때 읽는다.
 
 - `application.properties`, `application-docker.properties`
 - `logback-spring.xml`, `docker-compose.yml`
-- `.github/workflows/deploy.yml`, `.github/workflows/deploy-oci.yml`
+- `.github/workflows/deploy-oci.yml`
 - `deploy/monitoring/*`, `deploy/oci/mysql/*`
 - live AWS, GitHub repository Variables/Secrets(instance 목록은 Secrets)와 host `.env`
 
@@ -23,9 +23,12 @@ automation을 바꿀 때 읽는다.
 |---|---|---|---|---|---|---|---|---|---|---|
 | local | `docker` | Compose | default noop | default noop | default noop | default `fixture` | on | text | empty | none |
 | integration | `docker` | Compose | default noop; test spy/simulation | default noop | default noop | default `fixture` | on | text | empty | local task |
-| dev | default | dev MySQL + shared Redis | `.env` 전환(기본 noop) | `.env` Kakao | `.env` 전환(기본 noop) | `.env` `secretsmanager`(preflight 값 고정) | on | JSON, dev environment | `dev_` | `dev` push |
-| prod | default | **OCI host** MySQL 컨테이너 + Upstash Redis | `.env` 전환(기본 noop) | `.env` Kakao | `.env` 전환(기본 noop) | `.env` `secretsmanager`(preflight 값 고정) | off | JSON, prod environment | empty | `main` push(OCI) |
-| test | default | **dev MySQL 공유** + shared Redis | `.env` `http`(kakao-simulator) | `.env` Kakao(**simulator base URL + dummy key**) | `.env` noop | `.env` `secretsmanager`(dev와 같은 secret — DB 공유라 같은 HMAC key 필수) | on | **수집 없음**(Filebeat 미설치, host `docker logs`만) | `test_` | `test` push |
+| dev | default | dev MySQL + shared Redis | `.env` 전환(기본 noop) | `.env` Kakao | `.env` 전환(기본 noop) | `.env` `secretsmanager`(preflight 값 고정) | on | JSON, dev environment | `dev_` | 없음(환경 삭제) |
+| prod | default | **OCI host** MySQL 컨테이너 + Upstash Redis | `.env` 전환(기본 noop) | `.env` Kakao | `.env` 전환(기본 noop) | `api.env` `ocivault` | off | JSON, prod environment | empty | `main` push(OCI) |
+| test | default | **dev MySQL 공유** + shared Redis | `.env` `http`(kakao-simulator) | `.env` Kakao(**simulator base URL + dummy key**) | `.env` noop | `.env` `secretsmanager`(dev와 같은 secret — DB 공유라 같은 HMAC key 필수) | on | **수집 없음**(Filebeat 미설치, host `docker logs`만) | `test_` | 없음(환경 삭제) |
+
+dev·test 행은 AWS 계정 삭제(2026-11-29) 전 구성의 기록이다. 지금 두 환경은 없고, `dev`·`test` push는 앱을 배포하지 않는다
+(`deploy.yml` 제거).
 
 Flyway는 공통 설정에서 켜져 모든 환경의 앱 시작 시 실행한다. 앱 DataSource 계정(`DB_USERNAME`)은 DML만
 가지며, migration은 `.env`의 `SPRING_FLYWAY_USER`·`SPRING_FLYWAY_PASSWORD`(Spring relaxed binding으로
@@ -36,34 +39,9 @@ Flyway는 공통 설정에서 켜져 모든 환경의 앱 시작 시 실행한�
 모든 환경에서 Hibernate `ddl-auto=validate`를 유지하며, 기존 DB 최초 baseline은 별도 명시 작업이다.
 실제 환경 편입 상태는 [운영 절차](../../../../docs/database/flyway-adoption.md)로 확인한다.
 
-배포된 환경의 runtime 값은 전부 host `/home/ubuntu/app/.env`가 소유한다(workflow `-e` 주입 없음).
-deploy pre-flight는 환경 고정값(`REDIS_KEY_PREFIX`·`APP_ENV`·`APP_GEO_MODE`·`SWAGGER_ENABLED`)과
-`APP_AI_MODE`(`noop|fake|http|agentcore`)/`APP_PUSH_MODE`/`APP_TRACING_MODE`,
-`APP_SUBJECT_MODE`(값 고정 `secretsmanager`)·`APP_SUBJECT_SECRET_ARN`(ARN 형식 + runtime secret
-read·secret 내용 계약 검증 + `user_subject_links` schema 검사 동반)을 exact-one으로 검증한다.
-`SPRING_PROFILES_ACTIVE`는 `.env`에 없는 것이 정상이고 값에 `docker`가 포함되면 실패한다(docker
-프로필의 위험한 배포 기본값 차단). `AWS_REGION`은 없거나 workflow
-region과 같아야 하고 AWS credential/profile/endpoint override는 금지한다. 이들 계약을 위반하면 기존
-container를 내리기 전에 실패한다. `APP_TRACING_MODE`는 앱이 소비하지 않는 pre-flight
-전용 계약 키다 — `otlp`면 `JAVA_TOOL_OPTIONS`(-javaagent)와 `OTEL_*` 세트를 고정값 byte 단위로
-요구하고(`OTEL_TRACES_SAMPLER`만 non-empty 유연 — 부하 테스트 ratio 전환 계약), `noop`이면 두
-계열의 잔존을 금지한다(스위치만 내려간 "조용한 부분 off" 차단). 상세 목록은 deployment.md Preflight. firebase 전환 시 ADC 경로(`GOOGLE_APPLICATION_CREDENTIALS`)도
-`.env`가 소유하고 pre-flight가 service-account 파일 존재·가독성을 검사한 뒤 read-only mount만
-추가한다. `APP_COMMIT_SHA`는 배포 workflow가 `.env`에
-원자 upsert하는 유일한 key다.
-
-환경 고정값의 기대값은 workflow가 소유한다 — `deploy.yml`의 Resolve deploy environment step이
-branch(또는 수동 실행 입력)로 환경을 정하고 그 환경의 기대값을 원격 pre-flight에 주입한다.
-dev는 `REDIS_KEY_PREFIX=dev_`·`APP_ENV=dev`·`SWAGGER_ENABLED=true`, prod는 빈 prefix·`APP_ENV=prod`·
-`SWAGGER_ENABLED=false`, test(#400)는 `REDIS_KEY_PREFIX=test_`·`APP_ENV=test`·`SWAGGER_ENABLED=true`이며
-`APP_GEO_MODE=kakao`는 전 환경 공통이다. 배포 role도 환경별로 갈린다 — test는 전용 OIDC role
-(trust가 `refs/heads/test`뿐)을 쓰며 Resolve 단계가 환경별 role ARN을 함께 고른다.
-test 환경은 추가로 **scheduled worker 5종을 `.env`로 전부 끈다** — dev와 같은 DB를 보므로 켜두면
-dev의 작업 큐(특히 일일 리마인더 claim)를 소비해 dev 알림이 조용히 유실된다. 대가로 test는
-background worker 동작을 재현하지 않는다. `APP_AI_MODE`·`APP_PUSH_MODE`는
-값을 고정하지 않고 허용 집합만 검사하므로 host `.env`가 실제 값의 권위다. `APP_AI_MODE=agentcore`면
-`APP_AI_AGENTCORE_RUNTIME_ARN`(배포 리전의 full Runtime ARN)과 `APP_AI_AGENTCORE_ENDPOINT`도 exact-one
-non-empty로 함께 검증한다.
+배포된 환경의 runtime 값은 전부 host env 파일이 소유한다(prod OCI는 `api.env`, 색별 commit·JVM 설정만 compose `environment`).
+dev·test 배포 workflow(`deploy.yml`)가 하던 `.env` pre-flight 검증(환경 고정값·mode exact-one·subject secret·schema)은
+workflow와 함께 제거됐다. OCI prod 배포는 이 검증 없이 새 색의 `/readyz`·`/api/v1/intro` health로만 판정한다.
 
 **prod runtime 값 자체는 여전히 저장소가 소유하지 않는다** — host `.env`와 live AWS가 권위다.
 저장소가 아는 것은 "그 값이 무엇이어야 하는가"(기대값)까지이며, 실제로 무엇인지는 아니다.
@@ -82,8 +60,8 @@ forwarded header로 대체하지 않는다. `.env` 반영은 별도 승인된 ho
 DB는 같은 host의 MySQL 컨테이너(AWS MySQL replica에서 승격), 스케줄러 6종도 OCI api에서(`SERVER_COUNT=1`) 돈다. AI는
 같은 host의 ai 컨테이너(http 모드)다. OCI의 compose·`.env`는 저장소에 없고 host가 소유한다(`deploy/oci/*` README가 절차 원본).
 AWS prod WAS 2대·mysql-01·관측 host는 중지(stop) 상태로 보관 중이고(폐기 예정), 아래 AWS prod 서술은 그 보관본 기준이다.
-prod 배포는 `deploy-oci.yml`이 OCI host에 blue/green으로 한다([deployment](deployment.md)의 Prod Deployment). `.github/workflows/deploy.yml`은
-dev·test만 배포한다. OCI api의 commit·JVM 설정은 compose의 색별 `environment`가 `api.env`보다 우선한다.
+prod 배포는 `deploy-oci.yml`이 OCI host에 blue/green으로 한다([deployment](deployment.md)의 Prod Deployment). dev·test 배포
+workflow는 없다. OCI api의 commit·JVM 설정은 compose의 색별 `environment`가 `api.env`보다 우선한다.
 
 prod host 3대(mysql-01, was-01, was-02)는 OS 보안 패치를 unattended-upgrades로 자동 설치하지만,
 서비스를 자동으로 재시작하지 않는다. needrestart는 목록만 표시하도록(`'l'`) 설정했고, mysql-01은 `mysql-`
@@ -132,12 +110,11 @@ application 배포·health gate 의존성이 아니다.
   설정하면 `RedisGateway`의 key 쓰기를 secondary에도 동기 반영한다(캐시·Spring Session·만료 구독·readiness는 `REDIS_*`
   primary만). primary·secondary 전환은 `REDIS_*`와 `REDIS_MIRROR_*` 값을 맞바꿔 재배포한다(절차는 deployment.md).
   prod 현재 값은 `REDIS_*` = Upstash(primary), `REDIS_MIRROR_*` = shared Redis(secondary)다.
-  deploy preflight는 `REDIS_*`와 마찬가지로 이 키들을 검사하지 않는다.
 - `JWT_SECRET`, Google/Kakao OAuth client names
 - `APP_EDGE_TRUSTED_PROXY_CIDRS`(#327 — 신뢰 엣지 판정용 CIDR 목록, 콤마 구분. ALB ENI가 사는 서브넷을
   넣으면 그 peer의 `X-Forwarded-For` 최우측만 client IP로 신뢰한다. checked-in 기본값은 비어 있어
   신뢰 엣지가 없고(모든 peer를 그대로 client IP로 씀), malformed 값은 기동 실패다. 자세한 계약은 observability.md)
-- tracing(#277 — 앱 미소비, deploy pre-flight·JVM/agent가 소비): `APP_TRACING_MODE`,
+- tracing(#277 — 앱 미소비, JVM/agent가 소비): `APP_TRACING_MODE`,
   `JAVA_TOOL_OPTIONS`(-javaagent 주입), `OTEL_SERVICE_NAME`, `OTEL_EXPORTER_OTLP_ENDPOINT`,
   `OTEL_EXPORTER_OTLP_PROTOCOL`, `OTEL_TRACES_SAMPLER`, `OTEL_METRICS_EXPORTER`,
   `OTEL_LOGS_EXPORTER`, `OTEL_INSTRUMENTATION_JDBC_DATASOURCE_ENABLED`,
@@ -151,7 +128,7 @@ application 배포·health gate 의존성이 아니다.
   `APP_AI_DISPATCH_QUEUE_TIMELINE_URL`(route=queue 또는 worker 사용 시 필수 — SQS URL 형식·`aws.region` 일치를 기동
   시 검증), `APP_AI_DISPATCH_WORKER_ENABLED`(기본 false), `APP_AI_DISPATCH_WORKER_SLOTS`(기본 16),
   `APP_AI_DISPATCH_LIMITER_PERMITS`(250ms 창당 세션 생성 허가, 기본 5 — 같은 AWS 계정을 쓰는 환경끼리 나눠 정한다).
-  deploy preflight는 아직 이 key들을 검사하지 않는다 — 잘못된 값은 앱 기동 검증이 막는다. 값·순서·확인 절차는
+  잘못된 값은 앱 기동 검증이 막는다. 값·순서·확인 절차는
   [AI 접수 대기열 runbook](../../../../docs/operations/ai-dispatch-queue.md)이 소유한다.
 - Kakao 전용 HTTP 자원 경계(`app.geo.http.*`·`app.geo.retry.*`·`app.geo.circuit.*` — 같은 이름의
   upper-snake env가 override, kakao mode에서만 소비·기동 시 교차 validation):
@@ -169,17 +146,16 @@ application 배포·health gate 의존성이 아니다.
   property 단일 축이고 배포 기본 프로필은 무기본값 fail-fast), `APP_SUBJECT_SECRET_ARN`(key 값이
   아니라 대상 Secrets Manager secret의 ARN 식별자 — key는 기동 시 `GetSecretValue` 1회로만 로드).
   `APP_SUBJECT_OCI_SECRET_ID`(#644, `ocivault` 모드 필수 — OCI Vault secret OCID, 인증은 instance principal이라
-  자격증명 env 없음). AWS `.env`는 preflight가 `secretsmanager`로 고정하므로 `ocivault`는 OCI 인스턴스 전용이다.
+  자격증명 env 없음). `ocivault`는 OCI 인스턴스 전용이다(prod `api.env`).
   `app.subject.fixture-key` 기본값은 docker 프로필만 소유해 배포 기본 프로필의 fixture mode는
-  무기본값 property로 기동 실패하며, deploy preflight의 mode 값 고정·`SPRING_PROFILES_ACTIVE`
-  docker 금지 가드가 이를 이중으로 막는다.
+  무기본값 property로 기동 실패한다.
   docker의 `app.subject.fixture-key`는 checked-in deterministic 값으로 보호 대상 secret이 아니다
 - `SWAGGER_ENABLED`
 - `APP_COMMIT_SHA`(비밀 아님, dev deploy image SHA)
 - `AWS_REGION`, S3/CDN and photo upload limit names
 - 사진 저장소 선택(#642): `PHOTO_STORAGE_PRIMARY`(`s3` 기본 | `r2`), R2 `PHOTO_R2_ENDPOINT`·`PHOTO_R2_BUCKET`·
   `PHOTO_R2_ACCESS_KEY_ID`·`PHOTO_R2_SECRET_ACCESS_KEY`. R2 키는 AWS 표준 이름(`AWS_ACCESS_KEY_ID` 등)을 쓰지 않는다 —
-  deploy pre-flight가 `.env`의 AWS credential override를 금지하고, 기본 자격증명 체인에 섞이면 Secrets Manager·AgentCore
+  기본 자격증명 체인에 섞이면 Secrets Manager·AgentCore
   클라이언트가 R2 키로 뜬다. `PHOTO_R2_BUCKET`이 있으면 나머지 셋이 필수이고 `PHOTO_STORAGE_PRIMARY=r2`는 R2 설정
   없이 기동 실패한다
 - `ACCOUNT_ERASURE_WORKER_ENABLED`, `ACCOUNT_ERASURE_DELETE_CRON`, `ACCOUNT_ERASURE_ZONE`,

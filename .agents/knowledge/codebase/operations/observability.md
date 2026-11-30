@@ -13,7 +13,7 @@ Prometheus/Grafana/exporter/dashboard/alert를 바꿀 때 읽는다.
 
 - `TransactionIdFilter`, `TransactionIds`, `RequestLogAttributes`, `HttpAccessLog`
 - `GlobalExceptionHandler`, `ExceptionType`, `logback-spring.xml`
-- `.github/workflows/deploy.yml`, `.github/workflows/deploy-monitoring.yml`
+- `.github/workflows/deploy-monitoring.yml`
 - `deploy/elk/*`
 - `deploy/monitoring/*`
 - `deploy/oci/alloy/*`, `deploy/oci/grafana-cloud/*` (OCI host 경보)
@@ -280,7 +280,7 @@ Spring JSON stdout
     FCM batch response가 확인한 발송 결과 수. 차원은 고정 알림 종류와 결과뿐이다(#314).
   - `laimory.subject.secret.load`: 기동 시 Secrets Manager HMAC snapshot load timer — 성공
     경로만 무tag로 기록한다(실패 시 context가 기동하지 않아 Prometheus가 meter를 수집할 수
-    없는 죽은 관측 — 실패 관측은 기동 실패 로그와 deploy preflight가 담당)
+    없는 죽은 관측 — 실패 관측은 기동 실패 로그가 담당)
   - `laimory.subject.mapping.operation{operation=create|lookup,result=success|rotated|missing|failed}`:
     subject mapping 생성·조회 timer. timer count가 결과별 건수를 겸하며 식별자는 tag에 넣지 않는다.
     ⚠️ #429부터 `lookup`은 subject 캐시 **miss 시 load에서만** 기록된다 — 요청당 해석 전수가 아니므로
