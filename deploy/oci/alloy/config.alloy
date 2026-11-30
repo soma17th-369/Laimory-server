@@ -132,7 +132,7 @@ loki.source.file "ship_logs" {
 }
 
 // 어느 컨테이너의 줄인지는 내용으로 가른다(docker socket 없이 파일만 읽는다).
-//   JSON의 service: laimory → api, laimory-ai → ai / nginx 접근·오류 형식 → nginx / 그 밖 → other
+//   JSON의 service: laimory → api, laimory-ai → ai / nginx 접근·오류 형식, ModSecurity 감사 JSON(transaction) → nginx / 그 밖 → other
 // 색(blue/green)은 label로 두지 않는다 — api·ai 줄의 version 필드로 찾는다.
 // IP·userId·path는 label로 만들지 않는다(label은 색인되고 시계열 수를 늘린다). 줄 본문 검색으로 찾는다.
 loki.process "ship" {
@@ -153,7 +153,20 @@ loki.process "ship" {
   }
 
   stage.json {
-    expressions = { app_service = "service", app_level = "level", ai_level = "\"log.level\"" }
+    expressions = { app_service = "service", app_level = "level", ai_level = "\"log.level\"", modsec_id = "transaction.unique_id", modsec_uri = "transaction.request.uri", modsec_ip = "transaction.client_ip" }
+  }
+
+  // nginx 컨테이너 자신의 healthcheck(30초마다 127.0.0.1:8081/health)가 ModSecurity 감사 로그에 남는 줄. 시간당 약 120줄(줄당 약 1KB),
+  // 내부 요청이라 조사 가치가 없어 보관하지 않는다.
+  stage.template {
+    source   = "modsec_healthcheck"
+    template = "{{ if and .modsec_id .modsec_ip .modsec_uri }}{{ if and (eq .modsec_ip \"127.0.0.1\") (eq .modsec_uri \"/health\") }}1{{ end }}{{ end }}"
+  }
+
+  stage.drop {
+    source              = "modsec_healthcheck"
+    value               = "1"
+    drop_counter_reason = "nginx_healthcheck_audit"
   }
 
   // nginx: 접근 로그(`IP - user [시각] "요청"`)와 오류 로그(`YYYY/MM/DD hh:mm:ss [level]`, ModSecurity 포함)
@@ -163,12 +176,12 @@ loki.process "ship" {
 
   stage.template {
     source   = "service"
-    template = "{{ if .app_service }}{{ if eq .app_service \"laimory\" }}api{{ else if eq .app_service \"laimory-ai\" }}ai{{ else }}other{{ end }}{{ else if or .nginx_access .nginx_level }}nginx{{ else }}other{{ end }}"
+    template = "{{ if .app_service }}{{ if eq .app_service \"laimory\" }}api{{ else if eq .app_service \"laimory-ai\" }}ai{{ else }}other{{ end }}{{ else if or .nginx_access .nginx_level .modsec_id }}nginx{{ else }}other{{ end }}"
   }
 
   stage.template {
     source   = "level"
-    template = "{{ if .app_level }}{{ ToLower .app_level }}{{ else if .ai_level }}{{ ToLower .ai_level }}{{ else if .nginx_level }}{{ .nginx_level }}{{ else if .nginx_access }}access{{ end }}"
+    template = "{{ if .app_level }}{{ ToLower .app_level }}{{ else if .ai_level }}{{ ToLower .ai_level }}{{ else if .nginx_level }}{{ .nginx_level }}{{ else if .nginx_access }}access{{ else if .modsec_id }}audit{{ end }}"
   }
 
   stage.labels {
