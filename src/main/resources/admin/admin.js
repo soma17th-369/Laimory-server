@@ -328,11 +328,35 @@ $("config-form").addEventListener("submit", async event => {
   finally { $("config-fields").disabled = false; }
 });
 
+const SUBJECT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+$("credit-push-form").addEventListener("submit", async event => {
+  event.preventDefault(); $("credit-push-fields").disabled = true;
+  try {
+    const subjectIds = [...new Set($("credit-push-subjects").value.split(/\s+/).map(value => value.toLowerCase()).filter(Boolean))];
+    if (!subjectIds.length) throw new Error("subject ID를 입력해주세요.");
+    const invalid = subjectIds.filter(id => !SUBJECT_ID.test(id));
+    if (invalid.length) throw new Error(`subject ID 형식이 아닙니다: ${invalid.join(", ")}`);
+    if (!await confirmChange(`크레딧 보상 지급 알림 · ${subjectIds.length}명\n${subjectIds.join("\n")}`,
+      "확인하면 즉시 발송되고 취소할 수 없습니다. 크레딧 지급을 먼저 마쳤는지, 지금이 낮 시간인지 확인하세요.")) return;
+    const outcome = await api("/admin/api/push/credit-compensation", writeOptions("POST", JSON.stringify({subjectIds})));
+    const lines = [
+      ["FCM 수락", outcome.acceptedSubjectIds], ["FCM 거절", outcome.failedSubjectIds],
+      ["등록 기기 없음", outcome.noDeviceSubjectIds], ["알림 꺼짐·설정 없음", outcome.pushDisabledSubjectIds]
+    ].map(([label, ids]) => `${label} ${ids.length}명${ids.length ? `: ${ids.join(", ")}` : ""}`);
+    const complete = outcome.acceptedSubjectIds.length === outcome.requestedSubjects;
+    status(`발송 ${complete ? "완료" : "일부 실패"}: 요청 ${outcome.requestedSubjects}명 · 기기 ${outcome.targets}대 중 수락 ${outcome.accepted}대\n${lines.join("\n")}\nFCM 수락은 기기 표시 보장이 아닙니다(기기 알림 설정·앱 실행 중 수신).`, !complete);
+    $("credit-push-form").reset();
+  } catch (error) { status(`${error.message}\n통신 오류였다면 서버 로그로 발송 여부를 확인한 뒤 재시도하세요. 자동 재시도하지 않습니다.`, true); }
+  finally { $("credit-push-fields").disabled = false; }
+});
+
 (async () => {
   try {
     bootstrap = await api("/admin/api/csrf");
     document.body.dataset.environment = bootstrap.environment;
     $("environment").textContent = bootstrap.environment.toUpperCase();
+    $("credit-push-fields").disabled = false;
     // 한 도메인의 조회 실패가 다른 도메인의 정상 기능을 숨기지 않도록 각각 활성화한다.
     const results = await Promise.allSettled([
       loadTerms().then(() => $("term-fields").disabled = false),

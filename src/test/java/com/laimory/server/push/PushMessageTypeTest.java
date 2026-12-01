@@ -65,6 +65,18 @@ class PushMessageTypeTest {
     }
 
     @Test
+    void creditCompensationStatesOnlyTheGrantWithoutAmountOrData() {
+        // 운영자 보상 통지는 정보성이다 — 이용 권유·수량 없이 지급 사실만 알리고, 자기 계열로 집계된다(#679).
+        PushMessage message = PushMessage.creditCompensation();
+
+        assertThat(message.type()).isEqualTo(PushMessageType.CREDIT_COMPENSATION);
+        assertThat(message.copy())
+                .isEqualTo(new PushCopy("크레딧 지급 안내", "결제 기능 준비가 늦어져 불편을 드려 크레딧을 지급했어요."));
+        assertThat(message.data()).isEmpty();
+        assertThat(PushMessageType.CREDIT_COMPENSATION.metricGroup()).isEqualTo("CREDIT_COMPENSATION");
+    }
+
+    @Test
     void timelineCompletionRejectsNonTerminalStatus() {
         assertThatThrownBy(() -> PushMessage.timelineCompletion("t-1", TaskStatus.PROCESSING))
                 .isInstanceOf(IllegalArgumentException.class);

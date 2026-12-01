@@ -14,6 +14,8 @@ import com.laimory.server.notice.dto.NoticeThumbnailUploadResponse;
 import com.laimory.server.notice.entity.Notice;
 import com.laimory.server.notice.service.NoticeService;
 import com.laimory.server.notice.service.NoticeThumbnailService;
+import com.laimory.server.push.dto.CreditCompensationPushResponse;
+import com.laimory.server.push.service.CreditCompensationPushNotifier;
 import com.laimory.server.terms.TermType;
 import com.laimory.server.terms.dto.AdminTermGroupResponse;
 import com.laimory.server.terms.entity.TermDocumentId;
@@ -23,10 +25,12 @@ import io.swagger.v3.oas.annotations.Hidden;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -57,6 +61,7 @@ public class AdminApiController {
     private final NoticeService notices;
     private final NoticeThumbnailService noticeThumbnails;
     private final InquiryService inquiries;
+    private final CreditCompensationPushNotifier creditCompensationPushes;
 
     @GetMapping("/terms")
     ApiResponse<List<AdminTermGroupResponse>> terms() {
@@ -152,6 +157,17 @@ public class AdminApiController {
         return ApiResponse.success(null);
     }
 
+    /**
+     * 크레딧 보상 지급 통지 발송(#679) — 지급은 이 경로가 하지 않는다(운영 SQL로 먼저 지급). 예정 알림 마스터가
+     * OFF인 subject는 제외한다. 운영자가 확인할 발송 개수가 곧 응답이라 쓰기 void 규칙(#528)의 대상이 아니다.
+     * 다시 호출하면 다시 발송된다.
+     */
+    @PostMapping(value = "/push/credit-compensation", consumes = MediaType.APPLICATION_JSON_VALUE)
+    ApiResponse<CreditCompensationPushResponse> sendCreditCompensationPush(
+            @Valid @RequestBody CreditCompensationPushRequest request) {
+        return ApiResponse.success(creditCompensationPushes.notifyAll(request.subjectIds()));
+    }
+
     record PublishRequest(@NotNull TermType termType,
                           @NotBlank @Size(max = TermDocumentId.VERSION_MAX_LENGTH) String version,
                           @NotBlank @Size(max = 255) String title,
@@ -188,4 +204,6 @@ public class AdminApiController {
     record ThumbnailRequest(@NotBlank String filename) { }
 
     record AnsweredRequest(@NotNull Boolean answered) { }
+
+    record CreditCompensationPushRequest(@NotEmpty List<@NotNull UUID> subjectIds) { }
 }

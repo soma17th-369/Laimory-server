@@ -9,7 +9,6 @@ import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.MulticastMessage;
 import com.google.firebase.messaging.Notification;
 import com.google.firebase.messaging.SendResponse;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,8 +37,6 @@ import org.springframework.stereotype.Component;
 class FirebasePushMessageSender implements PushMessageSender {
 
     static final int MAX_TARGETS_PER_MULTICAST = 500;
-    /** Android TTL 1시간 — 넘긴 알림은 폐기한다(늦은 알림은 앱 polling·재진입 동기화가 대체). */
-    static final Duration ANDROID_TTL = Duration.ofHours(1);
     private final FirebaseMessaging firebaseMessaging;
 
     FirebasePushMessageSender(FirebaseMessaging firebaseMessaging) {
@@ -107,7 +104,7 @@ class FirebasePushMessageSender implements PushMessageSender {
                         .setTitle(message.copy().title())
                         .setBody(message.copy().body())
                         .build())
-                .setAndroidConfig(AndroidConfig.builder().setTtl(ANDROID_TTL.toMillis()).build())
+                .setAndroidConfig(AndroidConfig.builder().setTtl(message.type().androidTtl().toMillis()).build())
                 .addAllFids(fids);
         message.data().forEach(builder::putData);
         return builder.build();

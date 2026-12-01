@@ -178,7 +178,7 @@ CDN 열람은 위 OAC 정책이 bucket 전체 범위라는 전제에 기댄다. 
 관리자 썸네일 업로드만 브라우저에서 차단된다(관리자 웹이 "CORS 설정을 확인하라"는 오류를 띄운다).
 실제 bucket, domain, credential 값은 knowledge에 복제하지 않는다.
 
-### Firebase Cloud Messaging (타임라인 완료 푸시·일일 리마인더)
+### Firebase Cloud Messaging (타임라인 완료 푸시·일일 리마인더·크레딧 보상 통지)
 
 - mode는 `noop|firebase`(`app.push.mode`, 기본 noop) — noop에서도 FID 등록 API/DB는 동작하고
   외부 발송만 없다. 알 수 없는 mode는 sender 빈 부재로 기동 실패한다.
@@ -194,8 +194,20 @@ CDN 열람은 위 OAC 정책이 bucket 전체 범위라는 전제에 기댄다. 
   (`TIMELINE_COMPLETION_SUCCESS`/`_FAILED`/`_NO_EVENTS` — 실패는 task에 저장한 실패 분류로 고르며 이벤트 0건
   `-1022`만 `_NO_EVENTS`, #658), 나뉜 종류는 같은 `metricGroup()`을 공유해 발송 metric의
   `type` 차원이 늘지 않는다. 현재 모든 종류가 정보성 통지다 — 일일 리마인더는 기본 ON 일괄 발송이고
-  수신거부 수단은 일일 알림 OFF다(#318). 광고성 알림을
+  수신거부 수단은 일일 알림 OFF다(#318). 크레딧 보상 통지(`CREDIT_COMPENSATION`, #679)는 운영 SQL로 크레딧을
+  수동 지급한 뒤 운영자가 관리자 웹에서 지정한 subject에게 1회 보내는 통지다. 문구는 지급 사실만 담고 수량·이용
+  권유가 없으며 data도 없다. 크레딧 사용으로 수익이 없고 지급 사유가 불편 보상이라 정보성으로 판단했다 — 유료
+  결제를 도입하면 다시 판단한다. 예정 알림 마스터가 OFF이거나 행이 없는 subject는 제외하고, 중복 발송 방지는
+  없다(같은 요청은 다시 발송). subject마다 따로 발송해 결과(수락·거절·기기 없음·알림 꺼짐)를 subject별로 관리자
+  응답에 돌려주며, 그 목록은 access log(요청·응답 body, 마스크 안 함)가 감사 기록으로 남긴다 — push 로그에는
+  개수만 남긴다. 광고성 알림을
   추가하려면 수신 동의·야간 제한·`(광고)` 표기·무료 수신거부 수단을 함께 도입해야 한다.
+- Android TTL은 종류가 정한다(`PushMessageType.androidTtl()`): 기본 1시간(늦은 알림은 polling·재진입이
+  대체), 크레딧 보상 통지만 7일(늦게 받아도 의미가 같고 대체 경로가 없음, #679). TTL이 지나면 FCM이 폐기하며
+  서버는 알 수 없다. priority는 지정하지 않는다(기본).
+- Android 앱은 실행 중 수신(`onMessageReceived`)에서 타임라인 완료 data만 처리하고 알림을 직접 그리지 않는다 —
+  data 없는 통지(보상 통지)는 앱이 떠 있는 순간 도착하면 표시되지 않는다. 백그라운드면 시스템이 기본 채널
+  (`timeline_draft_completion`)로 그린다.
 - 타임라인 완료 발송은 AI callback이 처음 확정한 terminal(SUCCESS/FAILED 모두) 뒤 비동기 best-effort
   1회다. 메시지는 일반 문구 notification + data(`taskId`, `status`) 조합이고 Android TTL 1시간, 기본
   priority다. 타임라인 결과·오류 원문·기록 내용은 싣지 않는다(polling이 권위이자 유실 안전망).
