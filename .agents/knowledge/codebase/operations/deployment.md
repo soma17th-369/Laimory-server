@@ -81,24 +81,20 @@ conditional PutObject·동일 bytes 검증용 GetObject·monitoring SSM 권한�
 
 ### Localhost Admin (#461)
 
-코드 배포 전 별도 승인된 작업으로 dev/prod DB의 `app_config` count=1을 확인하고 각 WAS host의
-`/home/ubuntu/app/.env`에 `APP_ADMIN_PORT=8081`을 정확히 한 줄 반영한다. test에는 넣지 않는다.
-이것은 host 수정 권한이 필요한 선행 작업이다. count 위반 데이터의 정리는 별도 승인 없이 하지 않는다.
-코드에는 이 기능이 있어도 실제 배포·host 활성화 여부는 live 상태로 확인해야 한다.
+prod(OCI)에서 켜려면 `app_config` count=1을 확인하고 host `/opt/laimory/api.env`에 `APP_ADMIN_PORT=8081`을
+정확히 한 줄 둔다(host 변경, 별도 승인). env_file은 컨테이너를 만들 때 읽으므로 **다음 api 배포에서 새 색이 뜰 때**
+켜진다. 실행 중인 색은 그대로다. count 위반 데이터의 정리는 별도 승인 없이 하지 않는다. dev·test 환경은
+AWS 계정 삭제(2026-11-29)로 없다. 코드에는 이 기능이 있어도 실제 활성화 여부는 live 상태로 확인해야 한다.
 
 ```bash
-aws sso login --profile sandbox
-deploy/monitoring/scripts/open-observability-tunnel.sh admin-dev
-# prod는 WAS가 복수이면 정확한 Name을 명시한다(아래 둘 중 작업 대상 하나를 선택).
-deploy/monitoring/scripts/open-observability-tunnel.sh admin-prod laimory-prod-was-01
-deploy/monitoring/scripts/open-observability-tunnel.sh admin-prod laimory-prod-was-02
+deploy/oci/admin/open-admin-tunnel.sh
 ```
 
-로컬 브라우저에서 `http://localhost:8081/admin/`로 접속한다. 원격·로컬 포트 모두 8081로 유지하며
-dev/prod 터널을 같은 로컬 포트에 동시에 열지 않는다. 스크립트는 실행 시 Name으로 조회하고 prod는
-Environment=prod도 요구한다(dev WAS는 해당 태그 없음). 0개·복수 후보 또는 SSM offline이면 실패한다.
-IAM 권한은 EC2/SSM 상태 조회, 선택한 WAS의 `AWS-StartPortForwardingSession` StartSession,
-자신의 session 종료 권한이 필요하다. instance ID·credential은 저장소에 넣지 않는다.
+로컬 브라우저에서 `http://localhost:8081/admin/`로 접속한다. connector는 api 컨테이너 안 `127.0.0.1:8081`에만
+열려 외부·nginx·docker 네트워크에서 닿지 않는다. 스크립트는 로컬 8081에서 연결을 받을 때마다 SSH(Tailscale,
+관리자 기기만 22번)로 host에 들어가 nginx upstream에서 고른 **활성 색** 컨테이너의 네트워크 namespace에서
+`127.0.0.1:8081`로 잇는다(`nsenter -n` + `nc`). Host 헤더(`localhost:8081`)와 connector port(8081)가 그대로라
+가드를 바꾸지 않는다. 사용 중 배포로 색이 바뀌면 다시 실행한다. 다른 터널과 같은 로컬 포트를 동시에 쓰지 않는다.
 
 페이지 상단과 저장 확인 dialog의 환경을 확인한다. 약관은 새 버전의 원문을 먼저 게시하고 새 창에서
 200·내용을 확인한 뒤 등록한다. 현재보다 높은 버전만 가능하고 즉시 current가 된다. 앱 설정은
@@ -110,14 +106,14 @@ IAM 권한은 EC2/SSM 상태 조회, 선택한 WAS의 `AWS-StartPortForwardingSe
 접근 통제는 loopback connector + 실제 local-port guard + exact Host allowlist이며 unsafe 요청은
 paired local Origin + CSRF token + JSON body를 모두 요구한다. 관리자 GET은 이 경계를 통과하면
 익명 접근 가능하며 로그인·JWT는 없다. 모든 관리자 endpoint는 공개 OpenAPI에서 제외한다.
-SSM 권한과 해당 host의 local process 권한을 가진 사람은 관리 기능에 접근할 수 있으므로 host 자체가
-신뢰 경계다. access log(environment·Transaction-Id·요청/응답)와 SSM session 기록만 남고,
+host SSH(Tailscale)와 sudo 권한을 가진 사람은 관리 기능에 접근할 수 있으므로 host 자체가
+신뢰 경계다. access log(environment·Transaction-Id·요청/응답)와 host SSH 로그만 남고,
 요청을 운영자 identity에 결정적으로 연계할 수 없다. 기존 access 로그 보존은 89일이다.
 
 작업 후 브라우저를 닫고 Ctrl+C로 터널을 종료한다. CSRF 세션이 만료되면 새로고침한다. 요청 실패로
 저장 여부가 불확실하면 현재 값/이력을 다시 조회한 뒤 판단하고 자동 재시도하지 않는다.
-기능 비활성 rollback은 별도 승인 후 `APP_ADMIN_PORT` 제거와 **수동 container 재생성** 또는 이전
-image 재배포다. 새 workflow는 dev key 부재를 거절하므로 제거 후 단순 workflow 재실행은 안 된다.
+기능 비활성 rollback은 별도 승인 후 `api.env`에서 `APP_ADMIN_PORT`를 지우고 다음 배포(또는 같은 SHA 재배포)로
+새 색을 띄우는 것이다.
 이미 반영된 약관 INSERT·앱 설정 UPDATE는 앱 rollback 후에도 남는다.
 
 ### Existing health gates
