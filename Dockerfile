@@ -1,5 +1,7 @@
 # ===== build stage =====
-FROM eclipse-temurin:21-jdk-noble AS build
+# 기반 이미지는 패치 버전·digest로 고정한다 — 이동 태그(21-jdk-noble)는 빌드 캐시가 옛 이미지를 재사용해
+# 보안 패치(예: 21.0.13.1, Java4Shell)가 빠질 수 있다. JDK를 올릴 때 두 stage를 함께 바꾼다.
+FROM eclipse-temurin:21.0.13.1_2-jdk-noble@sha256:ebc309f37978067412a3c572b0c1ecc9f9ac265ca995013bcbda64d115295600 AS build
 WORKDIR /app
 COPY gradlew settings.gradle build.gradle ./
 COPY gradle ./gradle
@@ -8,7 +10,7 @@ COPY src ./src
 RUN ./gradlew clean bootJar --no-daemon -x test
 
 # ===== runtime stage =====
-FROM eclipse-temurin:21-jre-noble
+FROM eclipse-temurin:21.0.13.1_2-jre-noble@sha256:5112224de7021c323cbd1ba750c49c4366525aaa91d0b24ce8fe8708f78e4600
 WORKDIR /app
 RUN useradd -r -u 1001 appuser
 # OpenTelemetry javaagent(버전·sha256 고정, BuildKit ADD가 다운로드 시 체크섬 검증). jar만 탑재하고
