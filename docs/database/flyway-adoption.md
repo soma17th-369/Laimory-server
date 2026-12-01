@@ -24,10 +24,9 @@ mount하지 않는다. 기존 volume은 자동 초기화/삭제하지 않는다.
 - 같은 DB를 쓰는 서버는 같은 기본 `flyway_schema_history`와 migration 집합을 사용한다.
   Flyway 11.7.2는 MySQL named lock으로 실행을 조정한다. 동시 시작 시 잠금을 기다린 프로세스는
   이력을 다시 확인하여 이미 적용된 SQL을 건너뛴다. 앱 별도 lock이나 leader 선출은 두지 않는다.
-- `deploy.yml`은 dev·test만 배포한다. prod(OCI)는 `deploy-oci.yml`의 blue/green 배포에서 **새 색이 기동할 때** 적용하고,
+- 앱 배포 경로는 prod(OCI) 하나다(dev·test 환경은 AWS 계정 삭제로 없다). prod는 `deploy-oci.yml`의 blue/green 배포에서 **새 색이 기동할 때** 적용하고,
   실패하면 새 색이 트래픽을 받지 못한 채 정지해 옛 색이 계속 서빙한다. 어느 경로도 DB 변경을 되돌리지 않는다.
-- 2026-11-24 확인 기준 OCI 앱의 Flyway 실행이 꺼져 있다(`SPRING_FLYWAY_ENABLED=false`) — blue/green 구조 전환(#669) 때
-  compose 대역용 `laimory_flyway` 계정을 만들고 켠다. 켜기 전까지 새 migration은 prod에 적용되지 않는다.
+- OCI 앱의 Flyway 실행은 blue/green 구조 전환(#669, 2026-11-29) 때 켰다. compose 대역용 `laimory_flyway` 계정이 migration을 실행한다.
 - 한 서버가 migration을 실행하는 동안 다른 서버는 구 앱을 실행할 수 있다. SQL은 구 앱과 호환되어야 한다.
   컬럼 삭제/rename은 새 컬럼 추가 → 양쪽 호환 코드 전환 → 구 앱 제거 → 후속 삭제처럼 단계적으로 진행한다.
 - dev/test는 DB를 공유하므로 test 브랜치의 독자 migration은 금지한다. dev에서 적용·검증한 동일 SQL을
@@ -35,9 +34,7 @@ mount하지 않는다. 기존 volume은 자동 초기화/삭제하지 않는다.
 - 현재 health 대기는 90초이며 migration과 잠금 대기도 이 시간에 포함된다. 오래 걸리는 DDL/대량 갱신은
   평소 앱 시작에 묶지 않고 승인된 별도 작업으로 수행한다. health timeout은 DB 작업 취소/원복이 아니다.
 
-`deploy.yml`의 앱 시작 전 subject schema와 `app_config` 검사는 유지한다. **빈 운영 DB는 이 검사 전에**
-아래 CLI bootstrap을 완료한다. 향후 이 검사 대상 테이블을 변경하는 PR은 배포 중 구/신 schema 양쪽에서
-preflight가 유효하도록 함께 조정해야 한다. 이번 V1은 업무 DDL을 바꾸지 않아 기존 검사를 통과한다.
+**빈 운영 DB는 앱을 처음 기동하기 전에** 아래 CLI bootstrap을 완료한다.
 
 ## 1. 실행 대상과 권한 확인
 
@@ -171,7 +168,7 @@ history에는 `BASELINE` 버전 1이 기록되어야 한다. V1의 CREATE/INSERT
 ## 4. 빈 DB 및 이후 변경
 
 빈 local/CI DB는 앱 시작 시 V1부터 실행한다. baseline을 먼저 하면 V1이 생략되므로 등록하지 않는다.
-신규 운영 DB는 subject schema/`app_config` preflight **전에** 아래 CLI 초기화를 한 번 완료한다.
+신규 운영 DB는 앱 첫 기동 **전에** 아래 CLI 초기화를 한 번 완료한다.
 
 ```bash
 # 빈 운영 DB의 최초 bootstrap: 대상·SQL 확인과 실행 승인 후

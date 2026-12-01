@@ -1,0 +1,57 @@
+# OCI prod host 로그 저장소(Loki, 단일 프로세스). Alloy가 api·ai·nginx 로그를 보내고 Grafana Cloud가 PDC로 조회한다.
+# 저장은 host 디스크(named volume)다 — 처리방침상 "서비스 운영 기록"은 Oracle(인프라) 안에 둔다.
+# 보관 89일: 처리방침 "접속 IP 주소 및 서비스 이용 기록 — 수집일로부터 3개월" 안쪽(#402의 89일과 같다).
+# 인증 없음(auth_enabled: false): docker 네트워크 `laimory` 안에서만 3100번에 닿고 host 포트를 publish하지 않는다.
+
+auth_enabled: false
+
+server:
+  http_listen_port: 3100
+  grpc_listen_port: 9095
+  log_level: warn
+
+common:
+  path_prefix: /loki
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+  storage:
+    filesystem:
+      chunks_directory: /loki/chunks
+      rules_directory: /loki/rules
+
+schema_config:
+  configs:
+    # 과거분 수집(첫 기동 때 docker 파일에 남은 로그)을 받으려면 그 시각보다 앞이어야 한다.
+    - from: "2026-11-01"
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index:
+        prefix: index_
+        period: 24h
+
+limits_config:
+  retention_period: 89d
+  # 첫 기동 때 docker 로그 파일에 남은 과거분(api 최대 약 10일)을 받아야 한다. 기본값(1주)보다 넉넉히 둔다.
+  reject_old_samples: true
+  reject_old_samples_max_age: 30d
+  # label은 Alloy가 service·level·stream만 붙인다. 구조화 메타데이터는 쓰지 않는다.
+  allow_structured_metadata: false
+  volume_enabled: true
+
+compactor:
+  working_directory: /loki/compactor
+  retention_enabled: true
+  delete_request_store: filesystem
+
+ingester:
+  # 하루 수 MB라 chunk가 거의 차지 않는다. 오래 열어 두면 재시작 때 잃는 양만 커지므로 기본값보다 짧게 닫는다.
+  chunk_idle_period: 30m
+  max_chunk_age: 2h
+  wal:
+    dir: /loki/wal
+
+analytics:
+  reporting_enabled: false

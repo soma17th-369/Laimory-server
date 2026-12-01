@@ -56,6 +56,15 @@
     </fieldset>
     <article id="inquiry-detail" hidden><h3 id="inquiry-detail-title"></h3><p id="inquiry-detail-meta"></p><pre id="inquiry-detail-description"></pre><div id="inquiry-detail-attachments" class="attachments"></div></article>
   </section>
+  <section aria-labelledby="credit-push-heading">
+    <h2 id="credit-push-heading">크레딧 보상 지급 알림</h2>
+    <p>운영 SQL로 크레딧을 먼저 지급한 뒤, 지급받은 사용자에게 알림만 보냅니다. 이 화면은 크레딧을 지급하지 않습니다.</p>
+    <p class="warning">낮 시간(09~20시)에만 보내세요. 전체 알림을 끈 사용자는 자동으로 빠지고, 다시 보내면 같은 알림이 다시 갑니다.</p>
+    <form id="credit-push-form"><fieldset id="credit-push-fields" disabled>
+      <label>subject ID (한 줄에 하나)<textarea id="credit-push-subjects" required rows="4" autocomplete="off" spellcheck="false"></textarea></label>
+      <button type="submit">발송 내용 확인</button>
+    </fieldset></form>
+  </section>
   <section aria-labelledby="config-heading">
     <h2 id="config-heading">앱 버전 설정</h2>
     <p class="warning">최소 버전을 높이면 낮은 버전의 앱 사용자가 업데이트 대상으로 즉시 바뀝니다.</p>

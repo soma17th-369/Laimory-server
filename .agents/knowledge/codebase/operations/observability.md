@@ -13,10 +13,10 @@ Prometheus/Grafana/exporter/dashboard/alert를 바꿀 때 읽는다.
 
 - `TransactionIdFilter`, `TransactionIds`, `RequestLogAttributes`, `HttpAccessLog`
 - `GlobalExceptionHandler`, `ExceptionType`, `logback-spring.xml`
-- `.github/workflows/deploy.yml`, `.github/workflows/deploy-monitoring.yml`
+- `.github/workflows/deploy-monitoring.yml`
 - `deploy/elk/*`
 - `deploy/monitoring/*`
-- `deploy/oci/alloy/*`, `deploy/oci/grafana-cloud/*` (OCI host 경보)
+- `deploy/oci/alloy/*`, `deploy/oci/grafana-cloud/*` (OCI host 경보), `deploy/oci/loki/*` (OCI 로그 저장소)
 - live ELK, monitoring과 WAS host 상태
 
 ## Current Request Tracing
@@ -280,7 +280,7 @@ Spring JSON stdout
     FCM batch response가 확인한 발송 결과 수. 차원은 고정 알림 종류와 결과뿐이다(#314).
   - `laimory.subject.secret.load`: 기동 시 Secrets Manager HMAC snapshot load timer — 성공
     경로만 무tag로 기록한다(실패 시 context가 기동하지 않아 Prometheus가 meter를 수집할 수
-    없는 죽은 관측 — 실패 관측은 기동 실패 로그와 deploy preflight가 담당)
+    없는 죽은 관측 — 실패 관측은 기동 실패 로그가 담당)
   - `laimory.subject.mapping.operation{operation=create|lookup,result=success|rotated|missing|failed}`:
     subject mapping 생성·조회 timer. timer count가 결과별 건수를 겸하며 식별자는 tag에 넣지 않는다.
     ⚠️ #429부터 `lookup`은 subject 캐시 **miss 시 load에서만** 기록된다 — 요청당 해석 전수가 아니므로
@@ -454,10 +454,24 @@ Synthetic Monitoring HTTP check(`api-laimory-readyz`, 서울 probe 1곳, 1분)�
   lifecycle 3종·Upstash 사용량·ERROR 로그 경보도 이 경로로 옮겼고, nginx가 내보내는 인증서(`laimory.app`·`api.laimory.app`)의
   만료를 host timer가 SNI로 읽어 경보한다(규칙 23개). ERROR 로그 경보는 로그를 Cloud로 보내지
   않는다 — Alloy가 host의 docker json-file 로그에서 `service=laimory`·`level=ERROR` 줄만 세어 counter
-  (`loki_process_custom_laimory_app_error_logs_total`)로 보낸다. 로그 자체의 보존은 컨테이너 로그 회전 설정만큼이고
-  검색 가능한 로그 저장소는 아직 없다(미구현). Upstash 사용량은 host timer가 Developer API로 읽는다(Redis 명령 한도 미소비).
+  (`loki_process_custom_laimory_app_error_logs_total`)로 보낸다. 로그 검색·보관은 아래 OCI 로그 저장소가 맡는다. Upstash 사용량은 host timer가 Developer API로 읽는다(Redis 명령 한도 미소비).
 - secret(metrics write token, service account token, webhook)과 stack 주소·remote_write URL·username은 저장소에 두지 않는다.
   metrics token은 host의 `0400 root` 파일이고 Alloy가 요청마다 읽으므로 같은 inode 덮어쓰기로 무중단 교체한다.
+
+## OCI 로그 저장소 (Loki)
+
+ELK(AWS, 계정 삭제로 소멸)를 대체한다. 같은 host의 compose 서비스 `loki`(단일 프로세스, filesystem 저장·named volume)에
+Alloy가 docker json-file 로그를 보내고, Grafana Cloud가 `pdc-agent`(바깥으로 나가는 SSH 터널)로 조회한다. 로그는 Cloud에
+저장되지 않는다. 절차·compose 조각·rollback은 [deploy/oci/loki/README.md](../../../../deploy/oci/loki/README.md)가 소유하고,
+실제 설치·연결 여부는 host와 Grafana Cloud가 권위다(저장소 자산의 존재가 활성화를 뜻하지 않는다).
+
+- 보관 89일(`retention_period`, compactor 삭제). 처리방침 "접속 IP 주소 및 서비스 이용 기록 — 3개월" 안쪽이다.
+- label은 `host`·`service`(`api`·`ai`·`nginx`·`other`)·`level`·`stream`뿐이다. 출처는 줄 내용으로 가른다
+  (JSON `service` 필드, nginx 형식, ModSecurity 감사 JSON → `nginx`/`audit`). 색·IP·userId·path는 label이 아니라 본문 검색 대상이다.
+- 수집하지 않는 줄: nginx 정지 색 resolve 잡음, nginx healthcheck(`127.0.0.1` `/health`)의 감사 로그, Alloy·Loki·PDC agent의 logfmt 로그.
+- 전송은 counter와 별도의 `loki.source.file`이 처음부터 읽고 positions를 `alloy-data` volume에 남긴다. counter는
+  끝에서부터 읽는다(과거 ERROR를 다시 세지 않게).
+- querier는 최근 3시간만 ingester에 묻는다. 막 들어온 과거 시각의 줄(첫 수집 backfill)은 flush 뒤에 보인다.
 
 ## Runbook: access log field 추가 롤아웃
 

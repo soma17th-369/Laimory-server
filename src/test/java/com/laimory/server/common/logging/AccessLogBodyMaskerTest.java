@@ -183,6 +183,24 @@ class AccessLogBodyMaskerTest {
     }
 
     @Test
+    void creditCompensationPushKeepsSubjectIdsAsAuditTrail() throws Exception {
+        // #679 운영자 보상 통지는 누구에게 보냈고 누가 빠졌는지가 이 access log에만 남는다(push 로그는 개수만) —
+        // subject ID는 가명 식별자라 마스크하지 않는다.
+        String subject = "00000000-0000-4000-8000-000000000679";
+        String request = "{\"subjectIds\":[\"" + subject + "\"]}";
+        assertThat(maskRequest("POST", "/admin/api/push/credit-compensation", request)).isEqualTo(request);
+
+        String response = "{\"header\":{\"code\":0,\"message\":\"\"},\"body\":{\"requestedSubjects\":1,"
+                + "\"targets\":1,\"accepted\":0,\"acceptedSubjectIds\":[],\"failedSubjectIds\":[\"" + subject + "\"],"
+                + "\"noDeviceSubjectIds\":[],\"pushDisabledSubjectIds\":[]}}";
+        JsonNode masked = objectMapper.readTree(masker.maskResponse(
+                new MockHttpServletRequest("POST", "/admin/api/push/credit-compensation"), jsonResponse(),
+                bytes(response), false));
+        assertThat(masked.at("/body/failedSubjectIds/0").asText()).isEqualTo(subject);
+        assertThat(masked.at("/body/accepted").asInt()).isZero();
+    }
+
+    @Test
     void myInquiryResponsesKeepIdStatusAndAnsweredAtOnly() throws Exception {
         // #529 앱 목록은 inquiries wrapper 아래 원소의 ID·상태·처리 시각만 남고, 상세는 답장 email·제목·내용·
         // 첨부 CDN URL(subject hash 포함)이 마스크다.

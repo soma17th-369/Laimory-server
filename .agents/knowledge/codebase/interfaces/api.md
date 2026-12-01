@@ -424,6 +424,11 @@ flow와 위치정보 사용 시점의 클라이언트 책임이고, 동의 필�
 - controller가 호출하는 service는 응답 DTO를 반환하거나 반환값이 없다(void). controller는 엔티티 인스턴스를
   받지 않고 envelope·wrapper 구성만 한다(관리자 API 포함, 예외 없음, #528). 검증 상수 같은 엔티티 클래스 상수
   참조는 허용한다. 관리자 쓰기는 void(`body: null`)이고 관리자 웹은 쓰기 직후 목록을 다시 조회한다.
+  예외는 결과 자체가 응답인 쓰기 둘이다: 공지 썸네일 업로드 URL 발급과 크레딧 보상 통지 발송(#679,
+  `POST /admin/api/push/credit-compensation` — body `{subjectIds: [UUID…]}`(비거나 null·UUID 아닌 원소는 400),
+  응답 `{requestedSubjects, targets, accepted, acceptedSubjectIds, failedSubjectIds, noDeviceSubjectIds,
+  pushDisabledSubjectIds}` — 요청 subject마다 정확히 한 목록에 들어가고 FID는 싣지 않는다). 이 발송은 크레딧을
+  지급하지 않는다.
 
 ### Response
 

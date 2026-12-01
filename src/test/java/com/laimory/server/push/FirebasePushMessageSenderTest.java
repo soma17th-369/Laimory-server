@@ -225,6 +225,17 @@ class FirebasePushMessageSenderTest {
         assertThat(ReflectionTestUtils.getField(androidConfig, "priority")).isNull();
     }
 
+    @Test
+    void creditCompensationKeepsUndeliveredMessageForSevenDays() throws Exception {
+        givenAllSuccess(1);
+
+        sender.send(PushMessage.creditCompensation(), targets("fid-1"));
+
+        verify(firebaseMessaging).sendEachForMulticast(messageCaptor.capture());
+        // 보상 통지는 늦게 받아도 의미가 같다 — 기기가 꺼져 있어도 7일(604800s) 안에 켜지면 받는다(#679).
+        assertThat(ReflectionTestUtils.getField(androidConfigOf(messageCaptor.getValue()), "ttl")).isEqualTo("604800s");
+    }
+
     // --- chunk 분할 ---
 
     @Test

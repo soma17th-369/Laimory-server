@@ -57,7 +57,7 @@ class PushMetricsTest {
 
         assertThat(registry.get(PushMetrics.DELIVERY)
                 .tag("type", "TIMELINE_COMPLETION").tag("result", "success").counter().count()).isEqualTo(4);
-        // 종류는 3개지만 계열은 2개 — counter는 계열×결과 4개로 유지된다.
-        assertThat(registry.find(PushMetrics.DELIVERY).meters()).hasSize(4);
+        // 종류는 5개지만 계열은 3개 — counter는 계열×결과 6개로 유지된다.
+        assertThat(registry.find(PushMetrics.DELIVERY).meters()).hasSize(6);
     }
 }

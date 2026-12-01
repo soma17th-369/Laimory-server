@@ -55,6 +55,12 @@ public record PushMessage(PushMessageType type, PushCopy copy, Map<String, Strin
         };
     }
 
+    /** 크레딧 보상 지급 통지(#679) — 탭하면 앱 기본 화면이 열리면 충분해 data를 싣지 않는다. */
+    public static PushMessage creditCompensation() {
+        PushMessageType type = PushMessageType.CREDIT_COMPENSATION;
+        return new PushMessage(type, type.copies().getFirst(), Map.of());
+    }
+
     /**
      * 일일 리마인더 — 문구는 발송 날짜로 순서대로 돌리고, data에는 알림을 탭했을 때 열 화면 route만 싣는다.
      * 같은 날짜면 모든 process·batch가 같은 문구를 고르고, 문구가 둘 이상이면 이틀 연속 같은 문구가 나가지 않는다.

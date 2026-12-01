@@ -24,6 +24,8 @@ import com.laimory.server.notice.entity.Notice;
 import com.laimory.server.notice.repository.NoticeRepository;
 import com.laimory.server.notice.service.NoticeService;
 import com.laimory.server.notice.service.NoticeThumbnailService;
+import com.laimory.server.push.dto.CreditCompensationPushResponse;
+import com.laimory.server.push.service.CreditCompensationPushNotifier;
 import com.laimory.server.terms.TermType;
 import com.laimory.server.terms.entity.TermDocument;
 import com.laimory.server.terms.repository.TermDocumentRepository;
@@ -44,6 +46,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -88,6 +91,7 @@ class AdminHttpTest {
     @MockitoBean InquiryRepository inquiries;
     @MockitoBean InquiryAttachmentRepository inquiryAttachments;
     @MockitoBean S3PhotoStorageService storage;
+    @MockitoBean CreditCompensationPushNotifier creditCompensationPushes;
     private HttpClient client;
     private JsonNode csrf;
 
@@ -358,6 +362,33 @@ class AdminHttpTest {
         assertThat(request("PUT", "/admin/api/inquiries/9/answered", "{\"answered\":false}", origin(), true).statusCode()).isEqualTo(200);
         assertThat(inquiry.isAnswered()).isFalse();
         assertThat(request("PUT", "/admin/api/inquiries/404/answered", "{\"answered\":true}", origin(), true).statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void creditCompensationPushRejectsInvalidSubjectListsWithoutSending() throws Exception {
+        for (String bad : List.of("{}", "{\"subjectIds\":[]}", "{\"subjectIds\":[null]}", "{\"subjectIds\":[\"not-a-uuid\"]}")) {
+            assertThat(request("POST", "/admin/api/push/credit-compensation", bad, origin(), true).statusCode())
+                    .as(bad).isEqualTo(400);
+        }
+        verifyNoInteractions(creditCompensationPushes);
+    }
+
+    @Test
+    void creditCompensationPushSendsToGivenSubjectsAndReturnsOutcomePerSubject() throws Exception {
+        UUID delivered = TestSubjects.id(7L);
+        UUID disabled = TestSubjects.id(8L);
+        when(creditCompensationPushes.notifyAll(List.of(delivered, disabled)))
+                .thenReturn(new CreditCompensationPushResponse(2, 1, 1,
+                        List.of(delivered), List.of(), List.of(), List.of(disabled)));
+        String body = "{\"subjectIds\":[\"" + delivered + "\",\"" + disabled + "\"]}";
+
+        HttpResponse<String> response = request("POST", "/admin/api/push/credit-compensation", body, origin(), true);
+
+        // 운영자는 화면(과 access log)에서 누가 빠졌는지 확인한다 — 쓰기지만 결과를 돌려준다(#679).
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(writeBody(response)).isEqualTo(mapper.readTree("{\"requestedSubjects\":2,\"targets\":1,"
+                + "\"accepted\":1,\"acceptedSubjectIds\":[\"" + delivered + "\"],\"failedSubjectIds\":[],"
+                + "\"noDeviceSubjectIds\":[],\"pushDisabledSubjectIds\":[\"" + disabled + "\"]}"));
     }
 
     private String origin() { return "http://localhost:" + server.boundPort(); }
