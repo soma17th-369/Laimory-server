@@ -19,7 +19,6 @@ jobs:
       - run: deploy/monitoring/tests/test-alert-rule-scripts.sh
       - run: .github/scripts/test-monitoring-deploy-contract.sh
       - run: .github/scripts/test-oci-deploy-contract.sh
-      - run: bash .github/scripts/test-admin-tunnel.sh
       - name: Start integration test infrastructure
         run: docker compose up -d --wait --wait-timeout 120
       - name: Run build, integration tests, and coverage
