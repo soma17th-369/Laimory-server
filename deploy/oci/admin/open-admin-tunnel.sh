@@ -37,7 +37,7 @@ COLOR="$COLORS"
 PID=$("${SSH[@]}" "sudo docker inspect -f '{{.State.Pid}}' laimory-api-${COLOR}-1")
 [[ "$PID" =~ ^[1-9][0-9]*$ ]] || fail "laimory-api-${COLOR}-1 이 실행 중이 아니다"
 
-"${SSH[@]}" "sudo nsenter -t ${PID} -n nc -z -w 3 127.0.0.1 8081" \
+"${SSH[@]}" "sudo nsenter -t ${PID} -n nc -z -w 3 127.0.0.1 8081" 2>/dev/null \
   || fail "api-${COLOR} 컨테이너에서 관리자 포트가 꺼져 있다(host api.env의 APP_ADMIN_PORT=8081 + 컨테이너 재생성 필요)"
 
 echo "활성 색: api-${COLOR}"

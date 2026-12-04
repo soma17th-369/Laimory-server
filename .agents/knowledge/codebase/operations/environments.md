@@ -33,8 +33,9 @@ dev·test 행은 AWS 계정 삭제(2026-11-29) 전 구성의 기록이다. 지�
 Flyway는 공통 설정에서 켜져 모든 환경의 앱 시작 시 실행한다. 앱 DataSource 계정(`DB_USERNAME`)은 DML만
 가지며, migration은 `.env`의 `SPRING_FLYWAY_USER`·`SPRING_FLYWAY_PASSWORD`(Spring relaxed binding으로
 `spring.flyway.user`/`password`)가 가리키는 전용 DDL 계정으로 실행한다 — 이 키가 빠지면 Flyway가 DML 계정으로
-돌아, 미적용 DDL migration이 있을 때 기동이 실패한다. 전용 계정은 WAS 주소별로 host가 고정돼 있어(dev는 private IP, prod는 OCI MySQL이라 WAS Tailscale IP) WAS를 새로 만들면 grant도
-함께 만든다. 2026-10-15 실측: prod·dev 모두 이 구조다(test host는 정지 상태라 미확인). dev/test는 DB와 migration 이력을
+돌아, 미적용 DDL migration이 있을 때 기동이 실패한다. prod 전용 계정은 OCI api의 compose 대역(`172.18.%`)으로
+host가 고정돼 있다(옛 WAS Tailscale IP 계정은 2026-12-04에 지웠다). 앱이 다른 네트워크에서 붙게 되면 grant도
+함께 만든다. 2026-10-15 실측: prod·dev 모두 이 구조였다(test host는 정지 상태라 미확인). dev/test는 DB와 migration 이력을
 공유하므로 test 브랜치의 독자 SQL을 실행하지 않고 동일한 migration 집합을 사용한다.
 모든 환경에서 Hibernate `ddl-auto=validate`를 유지하며, 기존 DB 최초 baseline은 별도 명시 작업이다.
 실제 환경 편입 상태는 [운영 절차](../../../../docs/database/flyway-adoption.md)로 확인한다.
