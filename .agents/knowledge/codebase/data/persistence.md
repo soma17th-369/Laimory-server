@@ -73,10 +73,15 @@ JDBC URL의 `serverTimezone=Asia/Seoul` 아래에서 `java.sql.Timestamp`를 거
 - `push_registrations`
 - `subject_preferences → daily_notification_preferences` (#314·#318·#321·#382 — subject 축 설정 버킷이
   담은 예정 알림 마스터·앱 온보딩 완료 여부와 일일 알림의 ON/OFF·occurrence 스케줄 상태)
-- `subject_credits` (#548 — subject당 1행 크레딧 잔액 `remaining`, `CHECK (remaining >= 0)`, subject FK
+- `subject_credits` (#548 — subject당 1행 크레딧 잔액 `remaining`, V16부터 Play 환불로 음수 허용, subject FK
   `RESTRICT`, DB default 없음(가입 지급량 30의 권위는 `CreditService` 상수 — V6 backfill은 당시 값 60을 사본으로 넣었다). 행은 가입 transaction과 V6 backfill만
-  만들고, 쓰기는 draft 선생성 transaction의 조건부 차감 UPDATE(`remaining >= 비용`, #565)·환불 증가 UPDATE와 탈퇴
-  삭제(#302)뿐이다. V6에서 추가)
+  만든다. draft 요청 시 잔액이 충분할 때만 비용을 차감하고, 실패 시 복원한다. V16의 nullable UNIQUE `google_play_account_id`는
+  상점 최초 조회 때 설정하고 탈퇴 시 지운다. V17의 `google_play_account_closed`는 기본값이 false이며
+  탈퇴 시 UUID를 지우는 UPDATE에서 true로 바꿔 물리 삭제 전까지 재발급을 막는다. 기존 잔액과 subject FK를 유지한다.)
+- `credit_products`는 Play 상품 ID, 기본 구매 옵션, 고정 지급량, 설명, 노출 순서와 판매 여부를 저장한다. 판매 종료 시 삭제하지 않는다.
+- `google_play_purchases`는 토큰 지문 UNIQUE, 주문번호, 테스트 여부와 지급·소비·거절·환불 결과를 저장한다.
+  결제 금액과 통화는 저장하지 않는다. 미소비 토큰은 AES-GCM 암호문으로 저장하고 소비 또는 환불 확인 후 지운다.
+  탈퇴 시 `subject_id`를 NULL로 변경하고 `account_withdrawn_at`을 남긴다. 탈퇴 후 5년 보존 정책이며 자동 파기는 미구현이다.
 - `credit_histories` (#565 — 크레딧 사용 1건당 1행 상태 전이 기록. 대상은 `(cost_type, reference_id)` UNIQUE
   (`TIMELINE_CREATION`이면 taskId — timeline 도메인에 종속되지 않음), `amount` = 실제 차감액(환불액의 권위, `CHECK >= 0`),
   `status` `CHARGED`→`CONSUMED`|`REFUNDED` 한 번, `refund_reason`은 `REFUNDED`일 때만(`CHECK` 짝), 전이 시각은

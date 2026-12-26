@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -44,7 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class CreditService {
 
     /**
-     * 가입 시 지급하는 크레딧. 평생 지급량이며 충전 경로는 없다. 행 생성이 insert-if-absent라 이 값을 바꿔도
+     * 가입 시 지급하는 크레딧. 행 생성이 insert-if-absent라 이 값을 바꿔도
      * 이미 행이 있는 subject의 잔액은 바뀌지 않는다 — 60이던 시절의 가입자와 V6 backfill 대상은 60을 받았다.
      */
     static final int DEFAULT_CREDITS = 30;
@@ -133,6 +134,33 @@ public class CreditService {
     public void delete(UUID subjectId) {
         creditHistoryRepository.deleteBySubjectId(subjectId);
         subjectCreditRepository.deleteBySubjectId(subjectId);
+    }
+
+    /** 최초 상점 진입 때만 발급한다. 동시에 조회한 요청도 DB에 저장된 같은 식별자를 받는다. */
+    public String playAccount(UUID subject) {
+        return subjectCreditRepository.findPlayAccount(subject).orElseGet(() -> {
+            subjectCreditRepository.assignPlayAccount(subject, UUID.randomUUID().toString());
+            // 동시 발급이면 먼저 저장된 UUID를 반환하고, 탈퇴가 먼저 커밋됐으면 발급을 거절한다.
+            return subjectCreditRepository.findPlayAccount(subject)
+                    .orElseThrow(() -> new BusinessException(ExceptionType.API_AUTHENTICATION_REQUIRED));
+        });
+    }
+
+    public void closePlayAccount(UUID subject) {
+        subjectCreditRepository.closePlayAccount(subject);
+    }
+
+    public Optional<UUID> lockPlayOwner(String account) {
+        return subjectCreditRepository.lockPlayOwner(account).map(UUID::fromString);
+    }
+
+    /** 지급·회수 기록과 반드시 같은 트랜잭션에서 실행한다. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int applyPlayCredits(UUID subject, int delta) {
+        if (subjectCreditRepository.applyPlayCredits(subject, delta, LocalDateTime.now(clock)) != 1) {
+            throw new IllegalStateException("subject credit row is missing");
+        }
+        return findRemaining(subject);
     }
 
     private int findRemaining(UUID subjectId) {

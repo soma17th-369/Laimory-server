@@ -25,10 +25,12 @@ Laimory 서버의 package, HTTP 경계, service 합성, 저장소와 transaction
 ```
 
 - `*Api` interface가 OpenAPI annotation과 HTTP signature를 소유하고 controller가 구현한다.
-- timeline/push/initializer/onboarding의 인증 사용자 API는 `@CurrentSubject UUID subjectId` parameter를
+- timeline/push/initializer/onboarding/credit/payment의 인증 사용자 API는 `@CurrentSubject UUID subjectId` parameter를
   쓰고 MVC argument resolver가 SecurityContext의 raw `Long` principal을
   `SubjectMappingService.getRequired`로 변환한다(앱 초기화 GET만 약관 판정용 hidden
   `@AuthenticationPrincipal Long userId`를 추가로 받는다 — #434, 예외 상세는 authentication.md 소유).
+- payment는 Google 조회·소비와 지급 transaction을 분리한다. 구매 검증과 RTDN이 `PlayPaymentService`를 공유하며
+  `PlayPurchaseTransactions`가 `CreditService`를 통해 잔액을 변경한다. Pub/Sub Push는 자체 OIDC 인증을 사용한다.
 - component dependency는 field injection 대신 constructor injection을 사용한다
   (일반적으로 `@RequiredArgsConstructor`와 `private final` field).
 - leaf service는 대체로 하나의 repository/store/adapter 책임을 감싼다.

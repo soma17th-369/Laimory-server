@@ -19,6 +19,11 @@ Gradle test task, local infrastructure, CI와 image build가 실제로 검증하
 
 ## Current Test Layers
 
+Google Play 계약·서명 검증은 `./gradlew test --tests 'com.laimory.server.payment.*'`로 확인한다.
+`PlayPaymentIntegrationTest`는 외부 Play API만 대체하고 실제 MySQL에서 중복 지급, 회수, 소비 재시도, 음수 잔액과 탈퇴 처리를 검증한다.
+Flyway 스크립트의 V15→V16 검사는 기존 잔액과 FK 보존, 비활성 상품 seed와 음수 허용을 검증한다.
+V16→V17 검사는 결제용 UUID와 음수 잔액 보존, 기존 계정의 발급 차단 여부 기본값을 검증한다.
+
 | Layer | Command | Infrastructure |
 |---|---|---|
 | unit, slice, ArchUnit | `./gradlew test` | 없음 |

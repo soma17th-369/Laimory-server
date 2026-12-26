@@ -658,6 +658,16 @@ class AccessLogBodyMaskerTest {
         assertThat(masked).hasSize(65536).endsWith("…");
     }
 
+    @Test
+    void hidesPlayIdentityAndWrappedPushEvenForMalformedBodies() {
+        assertThat(maskRequest("/a/api/v1/payments/google-play", "sensitive"))
+                .isEqualTo(AccessLogBodyMasker.MASKED_PRIVACY_BODY);
+        assertThat(maskRequest("/s/api/v1/payments/google-play/notifications", "{\"message\":{\"data\":\"sensitive\"}}"))
+                .isEqualTo(AccessLogBodyMasker.MASKED_PRIVACY_BODY);
+        assertThat(maskGetResponse("/a/api/v1/credit/store", "{\"obfuscatedAccountId\":\"sensitive\"}"))
+                .doesNotContain("sensitive").contains("***");
+    }
+
     private String maskRequest(String path, String body) {
         return maskRequest("POST", path, body);
     }
