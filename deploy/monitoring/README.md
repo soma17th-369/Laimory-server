@@ -48,16 +48,9 @@ CloudTrail의 SSM 세션 기록이 담당한다.
 알림의 `runbook_url`이 `http://localhost:5601/...` 정적 문자열이라 이 규약을 전제한다. 로컬에서
 규약 포트가 이미 사용 중이면 다른 로컬 포트로 열 수는 있으나 그때는 링크가 동작하지 않는다.
 
-```bash
-# wrapper — 인스턴스는 Name 태그로 조회한다
-scripts/open-observability-tunnel.sh grafana   # → http://localhost:3000 (admin 비밀번호 로그인)
-scripts/open-observability-tunnel.sh kibana    # → http://localhost:5601 (Kibana 자체 로그인)
-```
-
-같은 wrapper는 WAS 운영 관리 화면의 `admin-dev`·`admin-prod [WAS Name 태그]`도 지원한다(#461).
-관리자는 원격·로컬 포트 모두 8081이며 복수 WAS는 정확한 Name을 골라야 한다. instance 후보가 0개·
-복수이거나 SSM Online이 아니면 세션을 열지 않는다. 선행 `.env` 활성화·접근 통제·변경과 rollback은
-[Localhost Admin 운영 절차](../../.agents/knowledge/codebase/operations/deployment.md#localhost-admin-461)를 따른다.
+AWS 계정 삭제(2026-11-29)로 monitoring host와 SSM 터널 wrapper(`scripts/open-observability-tunnel.sh`)는 없다.
+OCI prod 운영 관리 화면은 `deploy/oci/admin/open-admin-tunnel.sh`로 연다
+([Localhost Admin 운영 절차](../../.agents/knowledge/codebase/operations/deployment.md#localhost-admin-461)).
 
 원시 명령은 다음과 같다(세션이 열려 있는 동안만 localhost가 살아 있고, Ctrl+C로 끊는다).
 

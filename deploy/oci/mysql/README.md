@@ -2,10 +2,10 @@
 
 OCI host에서 compose 서비스 `mysql`(`mysql:8.0.46`, digest 고정)로 도는 **prod primary** MySQL과 그 R2
 백업·복구 구성이다. 2026-11-23에 AWS MySQL의 replica에서 승격됐다(binlog 위치 복제 → 쓰기 정지 → 대조 → 승격).
-AWS MySQL은 읽기 전용으로 남아 있고 쓰지 않는다.
+AWS MySQL·WAS는 AWS 계정 삭제(2026-11-29)로 없다.
 
-- 클라이언트: API는 아직 AWS WAS 2대(`laimory.app` → ALB)에서 돌고 Tailscale로 이 DB의 3306에 붙는다. OCI api는
-  compose 네트워크에서 `mysql:3306`. WAS ↔ OCI는 DERP 릴레이 경유라 쿼리마다 약 40ms가 더해진다.
+- 클라이언트: OCI api(blue/green)가 compose 네트워크에서 `mysql:3306`으로 붙는다. 사람의 수동 접속(DataGrip)은
+  SSH 터널로 host 루프백 `127.0.0.1:3306`에 붙는다(MySQL에는 출발지가 compose 게이트웨이 `172.18.0.1`로 보인다).
 - 백업: 매일 04:15 KST dump + binlog 1분 반출 → R2 전용 버킷. 보관은 R2 lifecycle(`mysqldump/` 30일,
   `binlog/` 35일). 단일 host라 **R2가 유일한 오프호스트 사본**이고, host 전손 때 손실 창은 binlog timer 주기(1분)다.
 - 지표: 스크립트가 `/var/lib/laimory/textfile/*.prom`에 쓰고 Alloy가 Grafana Cloud로 보낸다.
@@ -30,7 +30,9 @@ AWS MySQL은 읽기 전용으로 남아 있고 쓰지 않는다.
       - ./mysql/data:/var/lib/mysql
       - ./mysql/conf.d/laimory.cnf:/etc/mysql/conf.d/laimory.cnf:ro
       - ./secrets/mysql-root-password:/run/secrets/mysql-root-password:ro
-    # AWS WAS가 Tailscale로 접속한다. 인터넷은 OCI 보안 목록(80·443만)이 막고, 계정은 WAS Tailscale IP로 제한한다.
+    # AWS WAS 시절(Tailscale 접속)의 게시가 남아 있다. 인터넷은 OCI 보안 목록(80·443만)이, tailnet은 ACL이 막는다.
+    # 닫으려면 mysql을 재생성해야 해서 다음 mysql 재생성 때 함께 지운다. DataGrip SSH 터널은 이 게시를 쓴다
+    # (지운 뒤에는 터널 대상을 컨테이너 주소로 바꾼다).
     ports: ["3306:3306"]
     oom_score_adj: -500        # 메모리 부족 시 커널이 mysqld보다 api를 먼저 고르게
     stop_grace_period: 120s    # InnoDB 정상 종료 시간
@@ -93,15 +95,17 @@ no_check_bucket = true        # 버킷 한정 토큰은 버킷 생성 확인 권
 
 | 계정 | host | 권한 | TLS |
 |---|---|---|---|
-| `laimory`(앱 DataSource) | WAS별 Tailscale IP, compose 대역(OCI api) | `laimory.*` DML | WAS는 `REQUIRE SSL` |
-| `laimory_flyway`(migration) | WAS별 Tailscale IP, compose 대역(OCI api — 구조 전환 #669 때 생성) | `laimory.*` DML + `CREATE, DROP, REFERENCES, INDEX, ALTER` | `REQUIRE SSL` |
+| `laimory`(앱 DataSource) | compose 대역 `172.18.%`(OCI api) | `laimory.*` DML | — |
+| `laimory_flyway`(migration) | compose 대역 `172.18.%`(OCI api — 구조 전환 #669 때 생성) | `laimory.*` DML + `CREATE, DROP, REFERENCES, INDEX, ALTER` | `REQUIRE SSL` |
+| `laimory_ops`(사람, DataGrip) | `172.18.0.1`(host 루프백 → docker-proxy) | `laimory.*` DML, 동시 연결 5 | `REQUIRE SSL` |
 
-- 권한은 AWS MySQL 시절과 같다. 비밀번호도 같아서 WAS·OCI api는 `.env`의 `DB_HOST`만 바꿨다. 계정은 원본의
-  `SHOW CREATE USER`(`print_identified_with_as_hex=ON`) 해시를 옮겨 만들었다 — 비밀번호 원문을 꺼내지 않는다.
-- **OCI의 Tailscale은 `--snat-subnet-routes=false`여야 한다.** 기본값(true)은 tailscale0으로 들어와 docker로 포워딩되는
-  패킷을 MASQUERADE해서 MySQL이 WAS를 compose 브리지 게이트웨이 주소로 본다. 그러면 Tailscale IP 단위 계정이
-  맞지 않아 Flyway 계정이 1045로 거절되고, 같은 비밀번호인 compose 대역 계정에 엉뚱하게 붙는다.
-- Tailscale ACL은 WAS 태그 → OCI `tcp:3306`만 허용한다. WAS를 새로 만들면 Tailscale 가입·계정 host·ACL을 함께 맞춘다.
+- 권한은 AWS MySQL 시절과 같다. 계정은 원본의 `SHOW CREATE USER`(`print_identified_with_as_hex=ON`) 해시를 옮겨
+  만들었다 — 비밀번호 원문을 꺼내지 않는다. 옛 WAS Tailscale IP 계정과 replica 시절 `laimory_monitor`는 2026-12-04에 지웠다.
+- `172.18.0.1`은 host에서 루프백으로 붙는 모든 연결의 출발지다. host 자체가 신뢰 경계다.
+- **OCI의 Tailscale은 `--snat-subnet-routes=false`로 둔다.** 기본값(true)은 tailscale0으로 들어와 docker로 포워딩되는
+  패킷을 MASQUERADE해서 MySQL이 tailnet 클라이언트를 compose 게이트웨이 주소로 본다. tailnet에서 3306으로 직접 붙는
+  클라이언트를 다시 두면 Tailscale IP 단위 계정이 맞지 않게 된다.
+- Tailscale ACL에는 3306 grant가 없다(관리자 기기 → 22, CI → 배포용 SSH만).
 - JDBC URL은 포트 3306이 고정이고 sslMode를 지정하지 않아(PREFERRED) TLS로 붙는다.
 
 ## 백업

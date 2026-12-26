@@ -19,6 +19,11 @@ Gradle test task, local infrastructure, CI와 image build가 실제로 검증하
 
 ## Current Test Layers
 
+Google Play 계약·서명 검증은 `./gradlew test --tests 'com.laimory.server.payment.*'`로 확인한다.
+`PlayPaymentIntegrationTest`는 외부 Play API만 대체하고 실제 MySQL에서 중복 지급, 회수, 소비 재시도, 음수 잔액과 탈퇴 처리를 검증한다.
+Flyway 스크립트의 V15→V16 검사는 기존 잔액과 FK 보존, 비활성 상품 seed와 음수 허용을 검증한다.
+V16→V17 검사는 결제용 UUID와 음수 잔액 보존, 기존 계정의 발급 차단 여부 기본값을 검증한다.
+
 | Layer | Command | Infrastructure |
 |---|---|---|
 | unit, slice, ArchUnit | `./gradlew test` | 없음 |
@@ -67,8 +72,7 @@ Gradle test task, local infrastructure, CI와 image build가 실제로 검증하
   고정 action·수동 deploy의 `main` 이력 확인과, host 배포 스크립트 원본을 상태를 기억하는 fake docker로 실행한 전환·복귀·
   시간 차단·실패 시 옛 색 유지(전환 확인 실패 때 nginx 재반영 포함)·systemd 분리 실행의 동시 배포 거절과 결과 전달·
   공개 출력에 명령 출력이 섞이지 않음을 본다. 실제 `TZ=Asia/Seoul` 시각 계산은 경계값 주입으로만 본다. 실제 nginx 전환의 무중단은 로컬 부하 시험으로만 확인한다.
-- 관리자 SSM target 선택은
-  `bash .github/scripts/test-admin-tunnel.sh`가 검증하며, 이 검사와 앱·OCI 배포 harness는 PR CI에서 실행한다.
+- 이 OCI 배포 harness는 PR CI에서 실행한다.
 - 관리자 connector/Host/Origin/CSRF/OpenAPI는 `AdminHttpTest`·`AdminDisabledHttpTest`의 실 Tomcat
   HTTP 테스트(인프라 없음), INSERT 불변성은 `TermPersistenceIntegrationTest`, Redis CSRF 세션과
   저장 후 `/intro` 반영은 `AdminPersistenceIntegrationTest`가 검증한다.

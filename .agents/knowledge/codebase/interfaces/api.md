@@ -25,7 +25,7 @@ endpoint, DTO, HTTP status, error code/message, OpenAPI annotation 또는 transa
 | Prefix | Contract | Current enforcement |
 |---|---|---|
 | `/api/{version}` | 인증 없는 app-facing public API | public |
-| `/s/api/{version}` | server-to-server API, endpoint별 자체 인증 | 단계별 task token을 endpoint가 강제 |
+| `/s/api/{version}` | server-to-server API, endpoint별 자체 인증 | AI는 단계별 task token, 결제 알림은 Google OIDC 검증 |
 | `/a/api/{version}` | bearer-authenticated user API | security chain이 `authenticated()` 강제 — 무토큰/무효 토큰 401 `-2001` |
 | `/admin/**` | localhost 운영 UI·API(비버전·공개 OpenAPI 제외) | 실제 admin local port + exact Host, unsafe method는 paired Origin·CSRF·JSON 필수; 다른 connector/비활성은 404 |
 
@@ -38,9 +38,9 @@ Origin/CSRF 거절은 403 `-403`이고 이는 앱 약관 동의 gate와 무관�
 version별 동작은 service가 결정한다. 분기는 문자열 비교 대신 `ApiVersion.of(...)`로 읽어
 `isLowerThan` 같은 대소 비교로 쓴다(현재 분기는 AI 입력 조회의 `v2` 미만 `places` 이름 변환 하나다).
 
-보호 operation 36개(timeline 20 + push-registrations PUT/DELETE + push-settings GET·PUT 2종 +
+Play 활성화 시 보호 operation 38개(timeline 20 + push-registrations PUT/DELETE + push-settings GET·PUT 2종 +
 user GET/DELETE + terms agreements GET/POST + initializer GET + onboarding complete POST +
-inquiries attachment-uploads POST·접수 POST + 내 문의 목록·상세 GET + credit GET)는
+inquiries attachment-uploads POST·접수 POST + 내 문의 목록·상세 GET + credit GET + 상점 GET + 구매 검증 POST)는
 `bearerAuth` security requirement와
 401 응답을 문서화한다. principal parameter는 operation마다 원칙적으로 하나다 —
 콘텐츠·push operation은 hidden `@CurrentSubject UUID subjectId`, 회원 account operation은 hidden
@@ -283,6 +283,19 @@ operation 모두 bearer 인증과 `ACTIVE` 회원 검사를 요구한다. 설정
 요청은 다시 실패한다. GET 응답에 초기 상태가 추가되더라도 기존 field의 의미와 호환성은 유지하며,
 그룹(depth)은 미래에도 여러 field를 가질 도메인에만 만든다(응답에 다른 상태를 미리 넣거나 provider 병렬
 aggregation framework를 만들지 않는다).
+
+Google Play 활성화 시 아래 세 경로가 추가된다(#684). 잔액은 음수일 수 있다.
+
+- `GET /a/api/{version}/credit/store`는 `title`, `obfuscatedAccountId`와 `sections`를 반환한다. 각 섹션은
+  `id/type/data`를 가지며 첫 구성은 BALANCE, PRODUCT_LIST, NOTICE다. 앱은 상품 ID로 Play 가격을 조회한다.
+  상품마다 `productId`, `purchaseOptionId`(옵션 ID가 없으면 null), `offerId`(일반 판매는 null)를 함께 반환한다.
+  Android는 세 값이 일치하는 Play 항목의 가격과 결제 토큰을 사용한다. 모르는 섹션은 건너뛴다.
+  Swagger의 regular는 일반 응답 예시다. promotion의 BANNER·할인·보너스는 앱 개발용 모의 응답에만 있다.
+- `POST /a/api/{version}/payments/google-play`는 `purchaseToken`만 받는다. 성공 시 `productId`, `baseCredits`,
+  `bonusCredits`(0), `grantedCredits`, `remainingCredits`, `alreadyGranted`를 반환한다. 409 -4001 대기, 400 -4002 취소·무효,
+  403 -4003 계정 불일치, 503 -4004 일시 장애, 409 -4005 지급 최종 거절이다. 일시 장애 시 같은 구매를 재확인한다.
+- `POST /s/api/v1/payments/google-play/notifications`는 Google 서명 OIDC와 구독·패키지를 검증한다.
+  wrapped Pub/Sub 메시지를 받아 처리 완료·중복·테스트에는 HTTP 204, 일시 실패에는 재전송을 위해 5xx를 반환한다.
 
 `GET /a/api/{version}/credit`(#548)은 인증 subject의 남은 크레딧을 `{"remainingCredits": n}`로 반환하는
 순수 조회다(평면 필드 하나 — 총량 필드 없음). 행 생성은 가입 transaction과 rollout backfill이 소유하고, 행이

@@ -158,7 +158,7 @@ handoff를 그대로 사용한다.
   users 행을 endpoint 안에서 조회하며, 유효 토큰이라도 행이 없으면 무토큰과 같은 401 `-2001`로
   수렴한다(존재 비노출). DELETE(#305 탈퇴)는 단일 DB transaction으로 조건부
   `ACTIVE → WITHDRAWAL_PENDING` + 탈퇴 시각 + `provider_user_id` NULL release + push 마스터 OFF +
-  일일 알림 OFF + userId-only PENDING 삭제 작업(insert-if-absent)을 commit하고
+  일일 알림 OFF + Play 결제 식별자 제거·거래 분리 + userId-only PENDING 삭제 작업(insert-if-absent)을 commit하고
   202를 반환한다. **이 transaction은 행을 지우지 않는다**(#367) — refresh 행과 push 등록(FID)은
   보존되고, old credential의 사용·연장 차단은 요청·발급 전 `ACTIVE` 검사가 담당한다 — 필터·발급·
   회전 모두 commit 후 캐시 evict부터(#429 "탈퇴 차단 정책"·#441; 전량 REVOKED는 차단의 필수

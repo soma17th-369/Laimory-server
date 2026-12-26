@@ -79,13 +79,14 @@ preview 상한의 비용은 ES 저장과 rotation 안의 backfill 건수다. 두
 dynamic mapping 증가·타입 충돌·문서 거부를 막는다.
 
 - 객체와 배열을 재귀 순회해 token/password/secret/credential/authorization 계열 필드,
-  `appCode`/`appVerifier`/`uploadUrl`/`firebaseInstallationId` alias를 값 타입과 무관하게 마스킹한다
+  `appCode`/`appVerifier`/`uploadUrl`/`firebaseInstallationId`/`obfuscatedAccountId` alias를 값 타입과 무관하게 마스킹한다
   (FID는 민감 opaque 발송 식별자 — push 등록 body가 URL 대신 body로 FID를 받는 이유이기도 하다).
 - 문자열 값의 대소문자 무관 `X-Amz-` 검사는 필드명 마스킹이 놓친 presigned S3 URL을 위한 denylist
   백스톱이다. 현재 사진·문의 첨부(#529) 조회 CloudFront URL은 unsigned다. 다른 signed URL 유형을 도입하면 해당 서명
   파라미터도 별도 보안 검토한다.
 - **method+path 판정이 body parsing·크기·content-type 검사보다 먼저다.**
   `/api/v\d+/auth/(token|refresh|logout)` request는 empty·비JSON을 포함해 항상 `[masked auth body]`다.
+  Google Play 구매 검증·Pub/Sub 수신 요청은 Base64 데이터와 구매 토큰을 포함할 수 있어 본문 전체를 마스킹한다.
   사용자 사생활 원문을 담는 지정 25개 요청/응답 body(폐기된 경로 포함)는 **allowlist skeleton**으로
   마스킹한다(#281 전체 마스킹 → #312 skeleton 전환, 약관 2개 경로는 #303, Event 수동 생성 2개는
   #326/#361, AI 동기 테스트는 #394, 문의 3개는 #518, 앱 내 문의 조회 2개는 #529, 생성 가능 확인은 #594, 장소 지정은 #612, AI 입력 조회는 #258) — request 11개(draft 생성 POST, 생성 가능 확인 POST

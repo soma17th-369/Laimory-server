@@ -2,6 +2,7 @@ package com.laimory.server.user.service;
 
 import com.laimory.server.common.error.BusinessException;
 import com.laimory.server.common.error.ExceptionType;
+import com.laimory.server.payment.service.PlayPurchaseTransactions;
 import com.laimory.server.push.service.DailyNotificationPreferenceService;
 import com.laimory.server.push.service.SubjectPreferenceService;
 import java.time.Clock;
@@ -17,7 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 실패하면 회원은 {@code ACTIVE}로 남고 부수효과가 없다.
  *
  * <p>순서: ① 조건부 {@code ACTIVE → WITHDRAWAL_PENDING} + 탈퇴 시각 + provider identity release
- * ② subject 해석 ③ 푸시 마스터 OFF ④ 일일 알림 설정 OFF ⑤ userId-only PENDING 삭제 작업
+ * ② subject 해석 ③ 푸시 마스터 OFF ④ 일일 알림 설정 OFF ⑤ Play 계정·주문 연결 해제 ⑥ userId-only PENDING 삭제 작업
  * insert-if-absent.
  *
  * <p><b>행을 지우지 않는다</b>(#367). refresh 행·FID 등록·두 알림 설정 행은 모두 보존하고, 알림은
@@ -27,7 +28,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 사라진다. 보존 행의 물리 삭제는 #302가 소유한다. 캐시 evict는 이 transaction 바깥
  * {@code UserWithdrawalService}가 commit 뒤에 수행한다.
  *
- * <p>동시성은 ①의 영향 행 수가 유일한 직렬화 지점이다. 승자만 ②~⑤를 수행하고, 영향 0행은 fresh
+ * <p>동시성은 ①의 영향 행 수가 유일한 직렬화 지점이다. 승자만 ②~⑥를 수행하고, 영향 0행은 fresh
  * 조회로 분류한다 — {@code WITHDRAWAL_PENDING}이면 이미 인증을 통과한 동시 탈퇴의 멱등 수렴(202),
  * 회원 없음이면 기존 401 {@code -2001}이다. loser의 ①은 승자의 row lock에 걸려 commit 이후에야
  * 0행을 관측하고, READ COMMITTED라 이후 분류 조회도 승자 commit 이후 상태를 읽는다(#576).
@@ -51,11 +52,13 @@ public class UserWithdrawalTransactionService {
     private final DailyNotificationPreferenceService dailyNotificationPreferenceService;
     private final SubjectPreferenceService subjectPreferenceService;
     private final AccountErasureJobService accountErasureJobService;
+    private final PlayPurchaseTransactions purchases;
     private final Clock clock;
 
     @Transactional
     public void withdraw(long userId) {
-        if (!userAccountService.transitionToWithdrawalPending(userId, LocalDateTime.now(clock))) {
+        LocalDateTime requestedAt = LocalDateTime.now(clock);
+        if (!userAccountService.transitionToWithdrawalPending(userId, requestedAt)) {
             userAccountService.findStatus(userId)
                     // 회원 행 없음(이미 최종 삭제) — 존재를 노출하지 않는 기존 401 계약으로 수렴.
                     .orElseThrow(() -> new BusinessException(ExceptionType.API_AUTHENTICATION_REQUIRED));
@@ -71,6 +74,8 @@ public class UserWithdrawalTransactionService {
         // 전파돼 이 transaction 전체가 rollback되므로 중간 상태는 존재하지 않는다.
         subjectPreferenceService.updatePushEnabled(subjectId, false);
         dailyNotificationPreferenceService.updateEnabled(subjectId, false);
+        // 물리 삭제 유예 중에도 Play 알림이 탈퇴한 계정으로 새 크레딧을 지급하지 않도록 즉시 분리한다.
+        purchases.detach(subjectId, requestedAt);
         accountErasureJobService.enqueue(userId);
     }
 }

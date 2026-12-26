@@ -17,6 +17,22 @@ automation을 바꿀 때 읽는다.
 - `deploy/monitoring/*`, `deploy/oci/mysql/*`
 - live AWS, GitHub repository Variables/Secrets(instance 목록은 Secrets)와 host `.env`
 
+## Google Play 결제 활성화
+
+기본 `APP_PLAY_ENABLED=false`에서는 세 결제 API와 복구 작업을 등록하지 않는다. V16은 상품을 비활성으로 넣는다.
+
+1. 서버에 Play Developer API 조회·소비·환불 권한이 있는 전용 서비스 계정 파일을 읽기 전용으로 주입한다.
+   `APP_PLAY_CREDENTIALS_FILE`에는 컨테이너 내부 경로, `APP_PLAY_PACKAGE_NAME`에는 Play 등록 앱 패키지를 지정한다.
+   `APP_PLAY_TOKEN_KEY`에는 별도 32바이트 난수의 Base64를 안전하게 주입한다. 미소비 건이 남아 있는 동안 키를 교체하지 않는다.
+2. Play Console에서 일회성 상품을 포함한 RTDN을 설정하고 Google Play 알림 계정에 토픽 게시 권한을 준다.
+   Pub/Sub의 인증된 wrapped HTTPS Push 구독에 전용 서비스 계정을 지정한다. Pub/Sub 서비스 에이전트가 해당 계정의 ID 토큰을
+   발급할 수 있어야 한다. `APP_PLAY_PUSH_EMAIL`은 이 계정 이메일, `APP_PLAY_PUSH_AUDIENCE`는 설정한 audience,
+   `APP_PLAY_PUSH_SUBSCRIPTION`은 projects/.../subscriptions/... 전체 경로다.
+3. 연동을 켜기 전에 `credit_products`의 세 상품 ID와 기본 `purchase_option_id`를 실제 Console 값과 대조한다.
+   `APP_PLAY_ENABLED=true`로 기동한 뒤 HTTPS 수신 경로와 테스트 알림 204를 확인한다. 상품을 내부 테스트에 공개하고
+   `active`를 켜서 라이선스 테스터로 구매·재구매·환불을 확인한다. 테스트 구매도 실제 잔액에 반영한다.
+4. 판매 중단은 상품의 `active`를 끈다. 기존 주문 처리와 소비·환불 복구를 위해 연동 자체는 유지한다.
+
 ## Current Matrix
 
 | Environment | Spring profile | DB/Redis | AI | Geo | Push | Subject key | Swagger | Logging | Redis prefix | Automation |
@@ -33,8 +49,9 @@ dev·test 행은 AWS 계정 삭제(2026-11-29) 전 구성의 기록이다. 지�
 Flyway는 공통 설정에서 켜져 모든 환경의 앱 시작 시 실행한다. 앱 DataSource 계정(`DB_USERNAME`)은 DML만
 가지며, migration은 `.env`의 `SPRING_FLYWAY_USER`·`SPRING_FLYWAY_PASSWORD`(Spring relaxed binding으로
 `spring.flyway.user`/`password`)가 가리키는 전용 DDL 계정으로 실행한다 — 이 키가 빠지면 Flyway가 DML 계정으로
-돌아, 미적용 DDL migration이 있을 때 기동이 실패한다. 전용 계정은 WAS 주소별로 host가 고정돼 있어(dev는 private IP, prod는 OCI MySQL이라 WAS Tailscale IP) WAS를 새로 만들면 grant도
-함께 만든다. 2026-10-15 실측: prod·dev 모두 이 구조다(test host는 정지 상태라 미확인). dev/test는 DB와 migration 이력을
+돌아, 미적용 DDL migration이 있을 때 기동이 실패한다. prod 전용 계정은 OCI api의 compose 대역(`172.18.%`)으로
+host가 고정돼 있다(옛 WAS Tailscale IP 계정은 2026-12-04에 지웠다). 앱이 다른 네트워크에서 붙게 되면 grant도
+함께 만든다. 2026-10-15 실측: prod·dev 모두 이 구조였다(test host는 정지 상태라 미확인). dev/test는 DB와 migration 이력을
 공유하므로 test 브랜치의 독자 SQL을 실행하지 않고 동일한 migration 집합을 사용한다.
 모든 환경에서 Hibernate `ddl-auto=validate`를 유지하며, 기존 DB 최초 baseline은 별도 명시 작업이다.
 실제 환경 편입 상태는 [운영 절차](../../../../docs/database/flyway-adoption.md)로 확인한다.
