@@ -487,3 +487,10 @@ mysql flyway_play_upgrade -e 'UPDATE subject_credits SET remaining = remaining -
 [ "$(mysql flyway_play_upgrade -e 'SELECT remaining FROM subject_credits')" = -13 ] || fail 'V16 failed to allow refund debt'
 flyway flyway_play_upgrade "$MIGRATIONS" -target=16 validate >"$WORK/play-validate.log" 2>&1
 ok 'V15 to V16 keeps balances and FK, adds dormant catalog and supports refund debt'
+
+# V16→V17(#685): 기존 결제 UUID·음수 잔액은 유지하고 기존 행은 발급 가능 상태로 시작한다.
+mysql flyway_play_upgrade -e "UPDATE subject_credits SET google_play_account_id = '00000000-0000-4000-8000-000000000685'"
+flyway flyway_play_upgrade "$MIGRATIONS" -target=17 migrate >"$WORK/play-v17.log" 2>&1
+[ "$(mysql flyway_play_upgrade -e "SELECT remaining FROM subject_credits WHERE google_play_account_id = '00000000-0000-4000-8000-000000000685' AND google_play_account_closed = FALSE")" = -13 ] || fail 'V17 changed Play account or balance'
+flyway flyway_play_upgrade "$MIGRATIONS" -target=17 validate >"$WORK/play-v17-validate.log" 2>&1
+ok 'V16 to V17 keeps existing Play accounts open and preserves refund debt'

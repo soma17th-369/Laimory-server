@@ -29,6 +29,9 @@ public class SubjectCredit extends BaseEntity {
     @Column(name = "google_play_account_id", length = 36)
     private String googlePlayAccountId;
 
+    @Column(name = "google_play_account_closed", nullable = false)
+    private boolean googlePlayAccountClosed;
+
     /** 일반 차감은 잔액 이내로 제한하고 Play 전액 환불 회수 시 음수를 허용한다. */
     @Column(nullable = false)
     private int remaining;

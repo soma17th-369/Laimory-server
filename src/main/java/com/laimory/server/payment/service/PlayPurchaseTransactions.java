@@ -26,7 +26,7 @@ public class PlayPurchaseTransactions {
     private final PlayPurchaseRepository orders;
 
     /** 최종 거절도 커밋해야 하므로 예외 대신 결과를 반환한다. */
-    public record Decision(PlayPurchaseResponse grant, boolean newRejection) {}
+    public record Decision(PlayPurchaseResponse grant, Long newRejectedPurchaseId) {}
 
     @Transactional
     public Decision settle(String version, UUID caller, Purchase purchase, byte[] hash, byte[] encrypted) {
@@ -44,9 +44,9 @@ public class PlayPurchaseTransactions {
             }
             return switch (row.status()) {
                 case GRANTED -> new Decision(new PlayPurchaseResponse(row.product(), row.credits(), 0,
-                        row.credits(), credits.getCredit(version, owner).remainingCredits(), true), false);
+                        row.credits(), credits.getCredit(version, owner).remainingCredits(), true), null);
                 case REFUNDED -> throw new BusinessException(ExceptionType.PLAY_INVALID);
-                case REJECTED, REFUND_REQUESTED -> new Decision(null, false);
+                case REJECTED, REFUND_REQUESTED -> new Decision(null, null);
             };
         }
         if (purchase.consumed()) {
@@ -58,14 +58,14 @@ public class PlayPurchaseTransactions {
                 .orElseThrow(() -> new BusinessException(ExceptionType.PLAY_UNAVAILABLE));
         if (purchase.quantity() != 1 || purchase.offer() != null
                 || !Objects.equals(product.purchaseOptionId(), purchase.option())) {
-            orders.record(owner, purchase, hash, null, 0);
-            return new Decision(null, true);
+            long id = orders.record(owner, purchase, hash, null, 0);
+            return new Decision(null, id);
         }
 
         int amount = product.baseCredits();
         orders.record(owner, purchase, hash, encrypted, amount);
         int remaining = credits.applyPlayCredits(owner, amount);
-        return new Decision(new PlayPurchaseResponse(purchase.product(), amount, 0, amount, remaining, false), false);
+        return new Decision(new PlayPurchaseResponse(purchase.product(), amount, 0, amount, remaining, false), null);
     }
 
     @Transactional
@@ -80,7 +80,7 @@ public class PlayPurchaseTransactions {
 
     @Transactional
     public void detach(UUID owner, LocalDateTime withdrawnAt) {
-        credits.clearPlayAccount(owner);
+        credits.closePlayAccount(owner);
         orders.detach(owner, withdrawnAt);
     }
 }

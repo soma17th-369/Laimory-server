@@ -41,7 +41,8 @@ OAuth provider, Kakao Maps, S3/CloudFront, FCM push와 외부 AI mode의 현재 
 - ONE_TIME_PRODUCT_CANCELED와 일회성 전액 voided 알림은 현재 상태를 조회해 취소를 확인한다.
   매일 01:00 KST에 최근 30일 Voided Purchases 전체 페이지를 대조한다. 권한 회수 없이 처리한 환불은 수동 대조가 필요하다.
 - 상품 목록에서 ID를 찾지 못하면 지급·환불 대신 재검증을 요청한다. 상품의 구매 옵션·수량·오퍼가 단일 기본 구매 계약에 어긋나면 지급을 거절한다.
-- 미지급 유료 주문의 최종 거절만 주문번호로 revoke 환불을 요청한다. REJECTED 잔류 건은 Play Console에서 확인한다.
+- 미지급 유료 주문의 최종 거절만 주문번호로 revoke 환불을 요청한다. 주문번호가 없거나 환불 요청에 실패하면
+  ERROR 로그의 내부 `purchase_id`로 REJECTED 거래를 찾아 Play Console에서 확인한다.
   REFUND_REQUESTED는 요청 성공이며 최종 환불 확인 전이다. 주문번호로 확인할 수 있는 금액·통화는 서버에서 조회하지 않는다.
 - 배포 전 [환경 설정](../operations/environments.md)과 [Google RTDN 설정](https://developer.android.com/google/play/billing/getting-ready)을 확인한다.
 

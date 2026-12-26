@@ -33,16 +33,8 @@ public class PlayPaymentService {
         }
         var decision = transactions.settle(version, caller, purchase, hash, tokens.encrypt(token, hash));
         if (decision.grant() == null) {
-            if (decision.newRejection() && !purchase.test() && purchase.order() == null) {
-                log.error("Rejected Play purchase has no order ID. Check rejected orders.");
-            }
-            if (decision.newRejection() && !purchase.test() && purchase.order() != null) {
-                try {
-                    google.refund(purchase.order());
-                    orders.refundRequested(hash);
-                } catch (BusinessException failure) {
-                    log.error("Play refund request unresolved. Check rejected orders.");
-                }
+            if (decision.newRejectedPurchaseId() != null && !purchase.test()) {
+                refundRejected(decision.newRejectedPurchaseId(), purchase.order(), hash);
             }
             throw new BusinessException(ExceptionType.PLAY_REJECTED);
         }
@@ -56,6 +48,19 @@ public class PlayPaymentService {
             }
         }
         return decision.grant();
+    }
+
+    private void refundRejected(long purchaseId, String order, byte[] hash) {
+        if (order == null) {
+            log.error("Rejected Play purchase has no order ID. purchase_id={}", purchaseId);
+            return;
+        }
+        try {
+            google.refund(order);
+            orders.refundRequested(hash);
+        } catch (BusinessException failure) {
+            log.error("Play refund request unresolved. purchase_id={}", purchaseId);
+        }
     }
 
     public void purchased(String token) {

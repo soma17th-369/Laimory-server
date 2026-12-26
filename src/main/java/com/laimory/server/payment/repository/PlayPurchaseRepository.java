@@ -8,6 +8,8 @@ import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -32,16 +34,20 @@ public class PlayPurchaseRepository {
         }, hash).stream().findFirst();
     }
 
-    public void record(UUID subject, Purchase purchase, byte[] hash, byte[] encryptedToken, int credits) {
+    public long record(UUID subject, Purchase purchase, byte[] hash, byte[] encryptedToken, int credits) {
         var now = LocalDateTime.now(clock);
-        jdbc.update("""
+        var keys = new GeneratedKeyHolder();
+        JdbcClient.create(jdbc).sql("""
                 INSERT INTO google_play_purchases
                     (subject_id, product_id, order_id, purchase_token_hash, purchase_token_encrypted,
                      is_test, granted_credits, status, purchased_at, granted_at, created_at, updated_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, subject.toString(), purchase.product(), purchase.order(), hash, encryptedToken,
-                purchase.test(), credits, credits > 0 ? "GRANTED" : "REJECTED",
-                LocalDateTime.ofInstant(purchase.completedAt(), clock.getZone()), credits > 0 ? now : null, now, now);
+                """)
+                .params(subject.toString(), purchase.product(), purchase.order(), hash, encryptedToken,
+                        purchase.test(), credits, credits > 0 ? "GRANTED" : "REJECTED",
+                        LocalDateTime.ofInstant(purchase.completedAt(), clock.getZone()), credits > 0 ? now : null, now, now)
+                .update(keys, "purchase_id");
+        return keys.getKey().longValue();
     }
 
     public void consumed(byte[] hash) {

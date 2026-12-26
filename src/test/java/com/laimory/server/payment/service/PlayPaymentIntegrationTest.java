@@ -27,8 +27,11 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
@@ -185,6 +188,19 @@ class PlayPaymentIntegrationTest {
     }
 
     @Test
+    void storeRequestAfterWithdrawalCannotReissueAccountDuringErasureGracePeriod() {
+        transactions.detach(OWNER, LocalDateTime.of(2026, 12, 26, 9, 0));
+
+        assertThatThrownBy(() -> stores.store("v1", OWNER))
+                .isInstanceOf(BusinessException.class).hasMessage("API_AUTHENTICATION_REQUIRED");
+        assertThat(jdbc.queryForObject("SELECT google_play_account_id FROM subject_credits WHERE subject_id = ?",
+                String.class, OWNER.toString())).isNull();
+        payments.purchased(TOKEN);
+        assertThat(balance()).isEqualTo(30);
+        verify(google, never()).consume(anyString(), anyString());
+    }
+
+    @Test
     void withdrawalPreservesDetachedOrderAndLaterRefundDoesNotRecreateBalance() {
         payments.purchased(TOKEN);
         var withdrawal = LocalDateTime.of(2026, 12, 26, 9, 0);
@@ -222,6 +238,38 @@ class PlayPaymentIntegrationTest {
         assertThatThrownBy(() -> payments.verify("v1", OWNER, TOKEN)).hasMessage("PLAY_UNAVAILABLE");
         verify(google, never()).refund(anyString());
         verify(google, never()).consume(anyString(), anyString());
+        assertThat(balance()).isEqualTo(30);
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    @Transactional
+    void rejectedPurchaseWithoutOrderIdLogsInternalPurchaseId(CapturedOutput output) {
+        when(google.purchase(TOKEN)).thenReturn(new Purchase(State.PURCHASED, account, PRODUCT, null, null,
+                2, false, false, null, Instant.now()));
+
+        payments.purchased(TOKEN);
+
+        long id = jdbc.queryForObject("SELECT purchase_id FROM google_play_purchases WHERE product_id = ? AND order_id IS NULL",
+                Long.class, PRODUCT);
+        assertThat(output.getAll()).contains("purchase_id=" + id).doesNotContain(TOKEN, account);
+        verify(google, never()).refund(any());
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void failedRefundLogsInternalPurchaseIdAndLeavesOrderForManualReview(CapturedOutput output) {
+        when(google.purchase(TOKEN)).thenReturn(new Purchase(State.PURCHASED, account, PRODUCT, null, null,
+                2, false, false, ORDER, Instant.now()));
+        doThrow(new BusinessException(ExceptionType.PLAY_UNAVAILABLE)).when(google).refund(ORDER);
+
+        payments.purchased(TOKEN);
+        payments.purchased(TOKEN);
+
+        long id = jdbc.queryForObject("SELECT purchase_id FROM google_play_purchases WHERE order_id = ? AND status = 'REJECTED'",
+                Long.class, ORDER);
+        assertThat(output.getAll()).contains("purchase_id=" + id).doesNotContain(TOKEN, ORDER, account);
+        verify(google).refund(ORDER);
         assertThat(balance()).isEqualTo(30);
     }
 

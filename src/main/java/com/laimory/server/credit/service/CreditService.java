@@ -140,12 +140,14 @@ public class CreditService {
     public String playAccount(UUID subject) {
         return subjectCreditRepository.findPlayAccount(subject).orElseGet(() -> {
             subjectCreditRepository.assignPlayAccount(subject, UUID.randomUUID().toString());
-            return subjectCreditRepository.findPlayAccount(subject).orElseThrow();
+            // 동시 발급이면 먼저 저장된 UUID를 반환하고, 탈퇴가 먼저 커밋됐으면 발급을 거절한다.
+            return subjectCreditRepository.findPlayAccount(subject)
+                    .orElseThrow(() -> new BusinessException(ExceptionType.API_AUTHENTICATION_REQUIRED));
         });
     }
 
-    public void clearPlayAccount(UUID subject) {
-        subjectCreditRepository.clearPlayAccount(subject);
+    public void closePlayAccount(UUID subject) {
+        subjectCreditRepository.closePlayAccount(subject);
     }
 
     public Optional<UUID> lockPlayOwner(String account) {

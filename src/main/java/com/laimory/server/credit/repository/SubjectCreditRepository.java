@@ -32,7 +32,7 @@ public interface SubjectCreditRepository extends JpaRepository<SubjectCredit, UU
     @Modifying
     @Transactional
     @Query("update SubjectCredit c set c.googlePlayAccountId = :account "
-            + "where c.subjectId = :subject and c.googlePlayAccountId is null")
+            + "where c.subjectId = :subject and c.googlePlayAccountId is null and c.googlePlayAccountClosed = false")
     int assignPlayAccount(@Param("subject") UUID subject, @Param("account") String account);
 
     @Query("select c.googlePlayAccountId from SubjectCredit c where c.subjectId = :subject")
@@ -43,8 +43,9 @@ public interface SubjectCreditRepository extends JpaRepository<SubjectCredit, UU
     Optional<String> lockPlayOwner(@Param("account") String account);
 
     @Modifying
-    @Query("update SubjectCredit c set c.googlePlayAccountId = null where c.subjectId = :subject")
-    void clearPlayAccount(@Param("subject") UUID subject);
+    @Query("update SubjectCredit c set c.googlePlayAccountId = null, c.googlePlayAccountClosed = true "
+            + "where c.subjectId = :subject")
+    void closePlayAccount(@Param("subject") UUID subject);
 
     @Modifying
     @Query("update SubjectCredit c set c.remaining = c.remaining + :delta, c.updatedAt = :now "

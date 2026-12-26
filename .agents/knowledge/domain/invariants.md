@@ -134,7 +134,8 @@ timeline·auth·persistence use case, schema, Redis TTL, callback 또는 cleanup
 - Google Play 구매(#684)는 서버가 조회한 구매자·상품·수량·상태로 검증하고, 앱과 RTDN이 같은 토큰 지문으로 지급 1건을 공유한다.
   지급·잔액 증가와 회수·잔액 차감은 각각 같은 transaction으로 처리한다. Play 소비는 지급 commit 뒤에만 한다.
   Play 전액 환불은 지급 당시 수량을 한 번만 회수하며 음수 잔액을 허용한다. 일반 사용 조건은 유지한다.
-  탈퇴 요청 transaction이 결제용 UUID와 구매자의 연결을 해제한다. 이후 환불은 보존 거래만 갱신한다.
+  탈퇴 요청 transaction이 결제용 UUID와 구매자의 연결을 해제하고 재발급을 차단한다. 탈퇴 전에 인증된 상점 요청에도
+  새 UUID를 발급하지 않는다. 이후 환불은 보존 거래만 갱신한다.
 - **크레딧은 draft 요청 시점에 차감하고, 생성이 실패하면 돌려준다**(#565 — #548의 "결과 저장 시 차감"을 대체).
   draft 선생성 transaction(DailyRecord·staging)이 잔액이 비용 이상일 때만 조건부로 빼고(`remaining >= 비용`, 0 클램프 없음)
   사용 1건당 기록(`credit_histories`, `CHARGED`, `amount` = 실제 차감액)을 남긴다 — 잔액이 모자라면 403(`-1021`)으로
