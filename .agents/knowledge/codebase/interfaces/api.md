@@ -288,6 +288,9 @@ Google Play 활성화 시 아래 세 경로가 추가된다(#684). 잔액은 음
 
 - `GET /a/api/{version}/credit/store`는 `title`, `obfuscatedAccountId`와 `sections`를 반환한다. 각 섹션은
   `id/type/data`를 가지며 첫 구성은 BALANCE, PRODUCT_LIST, NOTICE다. 앱은 상품 ID로 Play 가격을 조회한다.
+  상품마다 `productId`, `purchaseOptionId`(옵션 ID가 없으면 null), `offerId`(일반 판매는 null)를 함께 반환한다.
+  Android는 세 값이 일치하는 Play 항목의 가격과 결제 토큰을 사용한다. 모르는 섹션은 건너뛴다.
+  Swagger의 regular는 일반 응답 예시다. promotion의 BANNER·할인·보너스는 앱 개발용 모의 응답에만 있다.
 - `POST /a/api/{version}/payments/google-play`는 `purchaseToken`만 받는다. 성공 시 `productId`, `baseCredits`,
   `bonusCredits`(0), `grantedCredits`, `remainingCredits`, `alreadyGranted`를 반환한다. 409 -4001 대기, 400 -4002 취소·무효,
   403 -4003 계정 불일치, 503 -4004 일시 장애, 409 -4005 지급 최종 거절이다. 일시 장애 시 같은 구매를 재확인한다.

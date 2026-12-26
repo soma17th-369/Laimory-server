@@ -1,6 +1,7 @@
 package com.laimory.server.payment.controller;
 
 import static com.laimory.server.testsupport.AuthTestSupport.authenticatedUser;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -22,7 +23,11 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springdoc.core.configuration.SpringDocConfiguration;
+import org.springdoc.core.properties.SpringDocConfigProperties;
+import org.springdoc.webmvc.core.configuration.SpringDocWebMvcConfiguration;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
@@ -31,7 +36,9 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 @WebMvcTest(controllers = {PlayController.class, PlayNotificationController.class}, properties = {
-        "app.play.enabled=true", "app.play.push-subscription=expected", "app.play.package-name=app.test"})
+        "app.play.enabled=true", "app.play.push-subscription=expected", "app.play.package-name=app.test",
+        "springdoc.api-docs.enabled=true"})
+@ImportAutoConfiguration({SpringDocConfiguration.class, SpringDocWebMvcConfiguration.class, SpringDocConfigProperties.class})
 @Import({SecurityConfig.class, AuthTestSupport.JwtTokensTestConfig.class})
 class PlayControllerTest {
     private static final UUID OWNER = TestSubjects.id(7L);
@@ -51,6 +58,31 @@ class PlayControllerTest {
     void setup() {
         when(subjects.getRequired(7L)).thenReturn(OWNER);
         when(verifier.accepts("Bearer signed")).thenReturn(true);
+    }
+
+    @Test
+    void storeOpenApiProvidesSectionSchemasAndBothAndroidExamples() throws Exception {
+        String response = "$.paths['/a/api/{applicationVersion}/credit/store'].get.responses['200'].content['application/json']";
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath(response + ".schema['$ref']").value("#/components/schemas/ApiResponseCreditStore"))
+                .andExpect(jsonPath("$.components.schemas.ApiResponseCreditStore.properties.body['$ref']")
+                        .value("#/components/schemas/CreditStore"))
+                .andExpect(jsonPath("$.components.schemas.CreditStore.properties.sections.items['$ref']")
+                        .value("#/components/schemas/CreditStoreSection"))
+                .andExpect(jsonPath("$.components.schemas.CreditStoreSection.properties.data.oneOf[*]['$ref']",
+                        containsInAnyOrder("#/components/schemas/CreditStoreBalance", "#/components/schemas/CreditStoreProducts",
+                                "#/components/schemas/CreditStoreNotice", "#/components/schemas/CreditStoreBanner")))
+                .andExpect(jsonPath("$.components.schemas.CreditStoreItem.properties.purchaseOptionId.type",
+                        containsInAnyOrder("string", "null")))
+                .andExpect(jsonPath("$.components.schemas.CreditStoreEvent.type", containsInAnyOrder("object", "null")))
+                .andExpect(jsonPath(response + ".examples.regular.value.body.sections[1].data.items[0].purchaseOptionId")
+                        .value("buy-default"))
+                .andExpect(jsonPath(response + ".examples.promotion.value.body.sections[1].type").value("BANNER"))
+                .andExpect(jsonPath(response + ".examples.promotion.value.body.sections[2].data.items[0].offerId")
+                        .value("seasonal-sale"))
+                .andExpect(jsonPath(response + ".examples.promotion.value.body.sections[2].data.items[0].totalCredits")
+                        .value(40));
     }
 
     @Test

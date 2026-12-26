@@ -24,7 +24,7 @@ public class CreditStoreService {
         var balance = new Balance("보유 크레딧", credits.getCredit(version, subject).remainingCredits(),
                 credits.getCosts(version).timelineCreation());
         var items = products.forSale().stream()
-                .map(p -> new Item(p.productId(), null, p.baseCredits(), 0, p.baseCredits(),
+                .map(p -> new Item(p.productId(), p.purchaseOptionId(), null, p.baseCredits(), 0, p.baseCredits(),
                         p.description(), null, false, null))
                 .toList();
         return new CreditStore("크레딧 충전", account, List.of(

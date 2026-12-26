@@ -86,6 +86,20 @@ class PlayPaymentIntegrationTest {
     }
 
     @Test
+    void storeIncludesNullablePurchaseOptionUsedForVerification() {
+        var item = "/sections/1/data/items/0";
+        assertThat(mapper.valueToTree(stores.store("v1", OWNER)).at(item + "/purchaseOptionId").isNull()).isTrue();
+        jdbc.update("UPDATE credit_products SET purchase_option_id = 'buy-default' WHERE product_id = ?", PRODUCT);
+
+        var product = mapper.valueToTree(stores.store("v1", OWNER)).at(item);
+        assertThat(product.path("purchaseOptionId").asText()).isEqualTo("buy-default");
+        assertThat(product.path("offerId").isNull()).isTrue();
+        when(google.purchase(TOKEN)).thenReturn(new Purchase(State.PURCHASED, account, PRODUCT,
+                product.get("purchaseOptionId").asText(), null, 1, false, true, ORDER, Instant.now()));
+        assertThat(payments.verify("v1", OWNER, TOKEN).grantedCredits()).isEqualTo(30);
+    }
+
+    @Test
     void storeReturnsStableOpaqueAccountAndOnlyActiveProducts() {
         var response = stores.store("v1", OWNER);
         var json = mapper.valueToTree(response);
