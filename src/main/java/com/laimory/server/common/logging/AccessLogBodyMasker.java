@@ -35,6 +35,8 @@ final class AccessLogBodyMasker {
     private static final String TOO_LARGE = "[too large: body exceeds " + CAPTURE_LIMIT_BYTES + " bytes]";
     private static final String UNAVAILABLE_JSON = "[unavailable: invalid or unmaskable JSON]";
 
+    private static final Pattern PLAY_REQUEST_PATH =
+            Pattern.compile("^/(a/api/v\\d+/payments/google-play|s/api/v\\d+/payments/google-play/notifications)/?$");
     private static final Pattern AUTH_BODY_PATH =
             Pattern.compile("^/api/v\\d+/auth/(token|refresh|logout)$");
 
@@ -89,7 +91,7 @@ final class AccessLogBodyMasker {
             new PrivacyBodyPath("GET", Pattern.compile("^/a/api/v\\d+/inquiries$")),
             new PrivacyBodyPath("GET", Pattern.compile("^/a/api/v\\d+/inquiries/\\d+$")));
     private static final Set<String> EXACT_SECRET_NAMES =
-            Set.of("appcode", "appverifier", "uploadurl", "firebaseinstallationid");
+            Set.of("appcode", "appverifier", "uploadurl", "firebaseinstallationid", "obfuscatedaccountid");
     private static final List<String> CONTAINED_SECRET_NAMES =
             List.of("password", "secret", "token", "credential", "authorization");
 
@@ -137,6 +139,9 @@ final class AccessLogBodyMasker {
     String maskRequest(HttpServletRequest request, byte[] body, boolean overflowed) {
         // path 판정이 body 검사보다 먼저다 — auth는 항상 placeholder, privacy는 skeleton 전용
         // 경로로 보내 empty·비JSON·malformed·oversize가 일반 마스킹 규칙으로 새지 않게 한다.
+        if (PLAY_REQUEST_PATH.matcher(request.getRequestURI()).matches()) {
+            return MASKED_PRIVACY_BODY;
+        }
         if (AUTH_BODY_PATH.matcher(request.getRequestURI()).matches()) {
             return MASKED_AUTH_BODY;
         }

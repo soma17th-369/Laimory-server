@@ -131,6 +131,10 @@ timeline·auth·persistence use case, schema, Redis TTL, callback 또는 cleanup
     사용자 입력의 반쪽·범위 밖 좌표는 400). AI 결과 Event 좌표는 범위를 검증하지 않는다.
 - 신규 회원가입의 user·subject mapping·푸시 기본 설정·빈 User Memory·기본 크레딧(30)은 하나의 transaction으로
   commit/rollback한다(#536·#548). 기존 회원 재로그인은 누적 문서를 초기화하지 않는다.
+- Google Play 구매(#684)는 서버가 조회한 구매자·상품·수량·상태로 검증하고, 앱과 RTDN이 같은 토큰 지문으로 지급 1건을 공유한다.
+  지급·잔액 증가와 회수·잔액 차감은 각각 같은 transaction으로 처리한다. Play 소비는 지급 commit 뒤에만 한다.
+  Play 전액 환불은 지급 당시 수량을 한 번만 회수하며 음수 잔액을 허용한다. 일반 사용 조건은 유지한다.
+  탈퇴 요청 transaction이 결제용 UUID와 구매자의 연결을 해제한다. 이후 환불은 보존 거래만 갱신한다.
 - **크레딧은 draft 요청 시점에 차감하고, 생성이 실패하면 돌려준다**(#565 — #548의 "결과 저장 시 차감"을 대체).
   draft 선생성 transaction(DailyRecord·staging)이 잔액이 비용 이상일 때만 조건부로 빼고(`remaining >= 비용`, 0 클램프 없음)
   사용 1건당 기록(`credit_histories`, `CHARGED`, `amount` = 실제 차감액)을 남긴다 — 잔액이 모자라면 403(`-1021`)으로
@@ -493,7 +497,7 @@ timeline·auth·persistence use case, schema, Redis TTL, callback 또는 cleanup
   강등 후 DB 직행). userId 로그 attribute는 active 인증이 성립한 뒤에만 기록한다.
 - 탈퇴(#305, #367)는 단일 DB transaction이다 — 조건부 `ACTIVE → WITHDRAWAL_PENDING` + 탈퇴 시각 +
   `provider_user_id` NULL release + `subject_preferences.push_enabled=false` +
-  `daily_notification_preferences.enabled=false` + userId-only
+  `daily_notification_preferences.enabled=false` + Play 결제 식별자 제거·거래 분리 + userId-only
   PENDING 삭제 작업 insert-if-absent가 함께 commit/rollback된다(부분 상태 금지). **삭제는 하지 않는다** —
   refresh 행·push 등록(FID)·두 알림 설정 행은 모두 보존하고 발송 차단은 OFF로 표현하며, 물리 삭제는
   #302가 소유한다. 두 UPDATE의 0행은 예외로 전파돼 회원 전이·identity release·선행 UPDATE·job enqueue를

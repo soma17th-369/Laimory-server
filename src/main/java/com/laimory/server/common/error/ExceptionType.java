@@ -80,6 +80,13 @@ public enum ExceptionType {
      */
     AI_REPORTED_NO_EVENTS(-1022, HttpStatus.UNPROCESSABLE_ENTITY, Level.INFO),
 
+    // Google Play
+    PLAY_PENDING(-4001, HttpStatus.CONFLICT, Level.INFO),
+    PLAY_INVALID(-4002, HttpStatus.BAD_REQUEST, Level.INFO),
+    PLAY_ACCOUNT_MISMATCH(-4003, HttpStatus.FORBIDDEN, Level.INFO),
+    PLAY_UNAVAILABLE(-4004, HttpStatus.SERVICE_UNAVAILABLE, Level.WARN),
+    PLAY_REJECTED(-4005, HttpStatus.CONFLICT, Level.WARN),
+
     // ── terms ──
     /** 동의 요청의 (termType, version)이 존재하지 않거나 현재 유효 버전이 아님 — 전체 미기록·재조회 신호. */
     STALE_TERM_VERSION(-3002, HttpStatus.CONFLICT, Level.INFO),

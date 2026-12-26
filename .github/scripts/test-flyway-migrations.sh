@@ -467,3 +467,23 @@ cmp -s "$WORK/candidate-coordinates-before.tsv" "$WORK/candidate-coordinates-aft
 [ "$(mysql flyway_candidate_coordinates_upgrade -e "SELECT GROUP_CONCAT(CONCAT(COLUMN_NAME, ':', DATA_TYPE, ':', IS_NULLABLE) ORDER BY COLUMN_NAME) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'timeline_event_place_candidates' AND COLUMN_NAME IN ('latitude', 'longitude')")" = 'latitude:double:YES,longitude:double:YES' ] || fail 'V15 candidate coordinate columns are not nullable DOUBLE'
 flyway flyway_candidate_coordinates_upgrade "$MIGRATIONS" -target=15 validate >"$WORK/candidate-coordinates-validate.log" 2>&1
 ok 'V14 to V15 adds nullable place candidate coordinates, keeping existing candidates'
+
+# V15→V16(#684): 기존 잔액과 FK를 보존하고 구매 환불에 한해 음수 잔액을 허용한다.
+mysql -e 'CREATE DATABASE flyway_play_upgrade;'
+flyway flyway_play_upgrade "$MIGRATIONS" -target=15 migrate >"$WORK/play-v15.log" 2>&1
+mysql flyway_play_upgrade <<'SQL'
+INSERT INTO user_subject_links (user_lookup_key, subject_id, lookup_key_version)
+VALUES (UNHEX(REPEAT('aa', 32)), '00000000-0000-4000-8000-000000000684', 1);
+INSERT INTO subject_credits (subject_id, remaining, created_at, updated_at)
+SELECT subject_id, 17, NOW(6), NOW(6) FROM user_subject_links;
+SQL
+flyway flyway_play_upgrade "$MIGRATIONS" -target=16 migrate >"$WORK/play-v16.log" 2>&1
+[ "$(mysql flyway_play_upgrade -e 'SELECT remaining FROM subject_credits WHERE google_play_account_id IS NULL')" = 17 ] || fail 'V16 changed existing balance or linked account'
+[ "$(mysql flyway_play_upgrade -e 'SELECT GROUP_CONCAT(base_credits ORDER BY display_order) FROM credit_products WHERE active = FALSE')" = '1,7,30' ] || fail 'V16 catalog seed mismatch'
+if mysql flyway_play_upgrade -e 'DELETE FROM user_subject_links' >"$WORK/play-fk.log" 2>&1; then
+  fail 'V16 lost credit owner FK'
+fi
+mysql flyway_play_upgrade -e 'UPDATE subject_credits SET remaining = remaining - 30'
+[ "$(mysql flyway_play_upgrade -e 'SELECT remaining FROM subject_credits')" = -13 ] || fail 'V16 failed to allow refund debt'
+flyway flyway_play_upgrade "$MIGRATIONS" -target=16 validate >"$WORK/play-validate.log" 2>&1
+ok 'V15 to V16 keeps balances and FK, adds dormant catalog and supports refund debt'

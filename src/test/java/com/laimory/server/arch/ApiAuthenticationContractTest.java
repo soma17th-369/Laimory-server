@@ -3,6 +3,7 @@ package com.laimory.server.arch;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.laimory.server.credit.controller.CreditApi;
+import com.laimory.server.payment.controller.PlayApi;
 import com.laimory.server.credit.controller.PublicCreditCostApi;
 import com.laimory.server.initializer.controller.AppInitializerApi;
 import com.laimory.server.inquiry.controller.InquiryApi;
@@ -58,17 +59,18 @@ class ApiAuthenticationContractTest {
     }
 
     /** 보호 API 클래스 → 기대 principal 형태. 새 보호 API 등록 시 기대 형태를 여기서 함께 선언한다. */
-    private static final Map<Class<?>, PrincipalKind> EXPECTED_PRINCIPALS = Map.of(
-            TimelineApi.class, PrincipalKind.CONTENT_SUBJECT,
-            TimelineRecordApi.class, PrincipalKind.CONTENT_SUBJECT,
-            PushRegistrationApi.class, PrincipalKind.CONTENT_SUBJECT,
-            PushSettingApi.class, PrincipalKind.CONTENT_SUBJECT,
-            UserApi.class, PrincipalKind.ACCOUNT_USER_ID,
-            TermAgreementApi.class, PrincipalKind.ACCOUNT_USER_ID,
-            AppInitializerApi.class, PrincipalKind.CONTENT_SUBJECT_WITH_ACCOUNT_USER_ID,
-            OnboardingApi.class, PrincipalKind.CONTENT_SUBJECT,
-            InquiryApi.class, PrincipalKind.CONTENT_SUBJECT,
-            CreditApi.class, PrincipalKind.CONTENT_SUBJECT);
+    private static final Map<Class<?>, PrincipalKind> EXPECTED_PRINCIPALS = Map.ofEntries(
+            Map.entry(TimelineApi.class, PrincipalKind.CONTENT_SUBJECT),
+            Map.entry(TimelineRecordApi.class, PrincipalKind.CONTENT_SUBJECT),
+            Map.entry(PushRegistrationApi.class, PrincipalKind.CONTENT_SUBJECT),
+            Map.entry(PushSettingApi.class, PrincipalKind.CONTENT_SUBJECT),
+            Map.entry(UserApi.class, PrincipalKind.ACCOUNT_USER_ID),
+            Map.entry(TermAgreementApi.class, PrincipalKind.ACCOUNT_USER_ID),
+            Map.entry(AppInitializerApi.class, PrincipalKind.CONTENT_SUBJECT_WITH_ACCOUNT_USER_ID),
+            Map.entry(OnboardingApi.class, PrincipalKind.CONTENT_SUBJECT),
+            Map.entry(InquiryApi.class, PrincipalKind.CONTENT_SUBJECT),
+            Map.entry(CreditApi.class, PrincipalKind.CONTENT_SUBJECT),
+            Map.entry(PlayApi.class, PrincipalKind.CONTENT_SUBJECT));
 
     static Stream<Method> protectedOperations() {
         return EXPECTED_PRINCIPALS.keySet().stream()
@@ -155,15 +157,15 @@ class ApiAuthenticationContractTest {
     }
 
     @Test
-    void protectedOperationCount_isThirtySix() {
+    void protectedOperationCount_isThirtyEight() {
         // timeline 20개(날짜 GET/DELETE·저장 POST·감정 수정 PUT·Event 수동 생성 POST·Event 단건 GET·
         // Event Item 연결 해제·월별 GET·생성 가능 확인 POST(#594)·Event 장소 지정 PUT(#612) 포함)
         // + push-registrations PUT/DELETE 2개 + push-settings GET/PUT/PUT 3개
         // + user GET/DELETE 2개(#305 탈퇴 추가) + terms agreements GET/POST 2개
         // + initializer GET 1개 + onboarding complete POST 1개(#382)
         // + inquiries attachment-uploads POST·접수 POST 2개(#518) + 내 문의 목록·상세 GET 2개(#529)
-        // + credit GET 1개(#548).
-        assertThat(protectedOperations().count()).isEqualTo(36);
+        // + credit GET 1개(#548), Play 상점·구매 2개(#684).
+        assertThat(protectedOperations().count()).isEqualTo(38);
     }
 
     @Test

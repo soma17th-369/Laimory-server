@@ -29,6 +29,29 @@ public interface SubjectCreditRepository extends JpaRepository<SubjectCredit, UU
     /** PK 단건 조회 — 상속 {@code findById}와 달리 인터페이스 선언이라 transaction 없이 실행된다(#499). */
     Optional<SubjectCredit> findBySubjectId(UUID subjectId);
 
+    @Modifying
+    @Transactional
+    @Query("update SubjectCredit c set c.googlePlayAccountId = :account "
+            + "where c.subjectId = :subject and c.googlePlayAccountId is null")
+    int assignPlayAccount(@Param("subject") UUID subject, @Param("account") String account);
+
+    @Query("select c.googlePlayAccountId from SubjectCredit c where c.subjectId = :subject")
+    Optional<String> findPlayAccount(@Param("subject") UUID subject);
+
+    @Query(value = "select subject_id from subject_credits where google_play_account_id = :account for update",
+            nativeQuery = true)
+    Optional<String> lockPlayOwner(@Param("account") String account);
+
+    @Modifying
+    @Query("update SubjectCredit c set c.googlePlayAccountId = null where c.subjectId = :subject")
+    void clearPlayAccount(@Param("subject") UUID subject);
+
+    @Modifying
+    @Query("update SubjectCredit c set c.remaining = c.remaining + :delta, c.updatedAt = :now "
+            + "where c.subjectId = :subject")
+    int applyPlayCredits(@Param("subject") UUID subject, @Param("delta") int delta,
+                         @Param("now") LocalDateTime now);
+
     /**
      * 잔액이 {@code amount} 이상일 때만 그만큼 차감한다(#565). 비교와 감소가 한 문장이라 동시 요청도 잔액을 넘지
      * 못한다. 0행은 잔액 부족(또는 행 없음)이다.

@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.laimory.server.common.error.BusinessException;
 import com.laimory.server.common.error.ExceptionType;
+import com.laimory.server.payment.service.PlayPurchaseTransactions;
 import com.laimory.server.push.service.DailyNotificationPreferenceService;
 import com.laimory.server.push.service.SubjectPreferenceService;
 import com.laimory.server.user.UserStatus;
@@ -54,10 +55,12 @@ class UserWithdrawalTransactionServiceTest {
     private SubjectPreferenceService subjectPreferenceService;
     @Mock
     private AccountErasureJobService accountErasureJobService;
+    @Mock
+    private PlayPurchaseTransactions purchases;
 
     private UserWithdrawalTransactionService newService() {
         return new UserWithdrawalTransactionService(userAccountService, subjectMappingService,
-                dailyNotificationPreferenceService, subjectPreferenceService, accountErasureJobService, CLOCK);
+                dailyNotificationPreferenceService, subjectPreferenceService, accountErasureJobService, purchases, CLOCK);
     }
 
     @Test
@@ -74,6 +77,7 @@ class UserWithdrawalTransactionServiceTest {
         // 마스터를 먼저 끈다 — 하나로 예정 알림과 완료 push가 모두 막히므로 중간 실패의 잔여 상태가 안전하다.
         order.verify(subjectPreferenceService).updatePushEnabled(SUBJECT_ID, false);
         order.verify(dailyNotificationPreferenceService).updateEnabled(SUBJECT_ID, false);
+        verify(purchases).detach(SUBJECT_ID, LOCAL_NOW);
         order.verify(accountErasureJobService).enqueue(USER_ID);
         // 승자 경로에서 findStatus 재조회는 없다 — CAS 영향 행 수가 유일한 판정이다.
         verify(userAccountService, never()).findStatus(anyLong());
